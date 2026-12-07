@@ -167,6 +167,41 @@ function matchesRunner(runner: RunnerInfo, registered: { id: number; name: strin
 
 class UnverifiableRunnerError extends Error {}
 
+// Lists every runner registered for the owner once per invocation, so runners
+// are looked up in one paginated listing (100 per request) instead of one
+// request each. Returns null if the listing fails; callers then fall back to
+// per-runner lookups.
+async function getRunnerStates(
+  client: Octokit,
+  runner: RunnerInfo,
+  remainingTime: () => number,
+): Promise<Map<number, RunnerState> | null> {
+  const key = `${runner.type}:${runner.owner}`;
+  const cached = githubCache.runnerStates.get(key);
+  if (cached !== undefined) return cached;
+  try {
+    requireTime(remainingTime);
+    const runners =
+      runner.type === 'Org'
+        ? await client.paginate(client.actions.listSelfHostedRunnersForOrg, { org: runner.owner, per_page: 100 })
+        : await client.paginate(client.actions.listSelfHostedRunnersForRepo, {
+            owner: runner.owner.split('/')[0],
+            repo: runner.owner.split('/')[1],
+            per_page: 100,
+          });
+    requireTime(remainingTime);
+    const states = new Map(runners.map((registered) => [registered.id, registered]));
+    githubCache.runnerStates.set(key, states);
+    logger.info(`Listed '${states.size}' GitHub runners for '${key}'.`);
+    return states;
+  } catch (error) {
+    if (error instanceof VerificationDeadlineError) throw error;
+    githubCache.runnerStates.set(key, null);
+    logger.warn(`Failed to list GitHub runners for '${key}'; looking up runners one at a time.`, { error });
+    return null;
+  }
+}
+
 async function listGitHubRunners(
   runner: RunnerInfo,
   computeProvider: ScaleDownComputeProvider,
@@ -178,6 +213,13 @@ async function listGitHubRunners(
   const client = await getOrCreateOctokit(runner, remainingTime);
   requireTime(remainingTime);
   if (hasGitHubRunnerId(runner)) {
+    const states = await getRunnerStates(client, runner, remainingTime);
+    if (states) {
+      // Absent from a complete listing means not registered. The orphan path
+      // looks the runner up again by ID before terminating it.
+      const listed = states.get(Number(runner.githubRunnerId));
+      return listed ? [listed] : [];
+    }
     const state = await getGitHubSelfHostedRunnerState(client, runner, Number(runner.githubRunnerId), remainingTime);
     return state ? [state] : [];
   }
@@ -319,11 +361,19 @@ async function clearIdleDetection(runner: RunnerInfo, computeProvider: ScaleDown
   }
 }
 
+function idleWindowElapsed(runner: RunnerInfo): boolean {
+  const confirmationSeconds = idleConfirmationSeconds();
+  if (confirmationSeconds === 0) return true;
+  const idleDetectedAt = runner.idleDetectedAt ? Date.parse(runner.idleDetectedAt) : NaN;
+  return !Number.isNaN(idleDetectedAt) && (Date.now() - idleDetectedAt) / 1000 >= confirmationSeconds;
+}
+
 async function removeRunner(
   runner: RunnerInfo,
   ghRunnerIds: number[],
   computeProvider: ScaleDownComputeProvider,
   remainingTime = () => Infinity,
+  listed: RunnerState[] = [],
 ): Promise<void> {
   if (remainingTime() < 10000) return;
   const githubInstallationClient = await getOrCreateOctokit(runner, remainingTime);
@@ -333,6 +383,19 @@ async function removeRunner(
       logger.info(
         `Runner '${runner.id}' has bypass-removal tag set, skipping removal. Remove the tag to allow scale-down.`,
       );
+      return;
+    }
+
+    // The listing is already a GitHub reading. A runner it shows busy, or an
+    // idle one whose confirmation window has not elapsed, needs no other
+    // request: only a runner about to be removed is read again.
+    if (listed.some((state) => state.busy)) {
+      await clearIdleDetection(runner, computeProvider);
+      logger.info(`Runner '${runner.id}' cannot be de-registered, because it is still busy.`);
+      return;
+    }
+    if (listed.length > 0 && !idleWindowElapsed(runner)) {
+      await idleConfirmed(runner, computeProvider);
       return;
     }
 
@@ -446,6 +509,7 @@ async function evaluateAndRemoveRunners(
                 ghRunnersFiltered.map((runner: { id: number }) => runner.id),
                 computeProvider,
                 remainingTime,
+                ghRunnersFiltered,
               );
             }
           }
