@@ -167,10 +167,16 @@ function matchesRunner(runner: RunnerInfo, registered: { id: number; name: strin
 
 class UnverifiableRunnerError extends Error {}
 
-// Lists every runner registered for the owner once per invocation, so runners
-// are looked up in one paginated listing (100 per request) instead of one
-// request each. Returns null if the listing fails; callers then fall back to
-// per-runner lookups.
+// A listing is reused for at most this long. A run can take minutes, and a
+// runner that picks up a job after the listing would otherwise still read idle
+// from it. GitHub's own busy flag already lags by 25-60s (see idleConfirmed).
+export const RUNNER_LISTING_MAX_AGE_MS = 30_000;
+
+// Lists every runner registered for the owner, so runners are looked up in one
+// paginated listing (100 per request) instead of one request each. The listing
+// is reused until it is RUNNER_LISTING_MAX_AGE_MS old. Returns null if the
+// listing fails; callers then fall back to per-runner lookups until the failure
+// is that old.
 async function getRunnerStates(
   client: Octokit,
   runner: RunnerInfo,
@@ -178,7 +184,9 @@ async function getRunnerStates(
 ): Promise<Map<number, RunnerState> | null> {
   const key = `${runner.type}:${runner.owner}`;
   const cached = githubCache.runnerStates.get(key);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined && Date.now() - cached.listedAt < RUNNER_LISTING_MAX_AGE_MS) return cached.states;
+  // Taken before the request, so the age covers the oldest reading in it.
+  const listedAt = Date.now();
   try {
     requireTime(remainingTime);
     const runners =
@@ -191,12 +199,12 @@ async function getRunnerStates(
           });
     requireTime(remainingTime);
     const states = new Map(runners.map((registered) => [registered.id, registered]));
-    githubCache.runnerStates.set(key, states);
+    githubCache.runnerStates.set(key, { states, listedAt });
     logger.info(`Listed '${states.size}' GitHub runners for '${key}'.`);
     return states;
   } catch (error) {
     if (error instanceof VerificationDeadlineError) throw error;
-    githubCache.runnerStates.set(key, null);
+    githubCache.runnerStates.set(key, { states: null, listedAt });
     logger.warn(`Failed to list GitHub runners for '${key}'; looking up runners one at a time.`, { error });
     return null;
   }

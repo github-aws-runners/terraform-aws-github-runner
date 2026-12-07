@@ -8,7 +8,7 @@ import { controlPlaneProviderRegistry } from '../control-plane-providers';
 import * as ghAuth from '../github/auth';
 import * as scaleDownConfig from './scale-down-config';
 import { githubCache } from './cache';
-import { newestFirstStrategy, oldestFirstStrategy, scaleDown } from './scale-down';
+import { RUNNER_LISTING_MAX_AGE_MS, newestFirstStrategy, oldestFirstStrategy, scaleDown } from './scale-down';
 import type { RunnerInfo, RunnerType, ScaleDownComputeProvider } from './types';
 
 const scaleLogs = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }));
@@ -789,6 +789,73 @@ describe('Scale down runners', () => {
         expect(mockTerminateRunners).toHaveBeenCalledWith(idleOnNextPage.id);
         expect(mockTerminateRunners).not.toHaveBeenCalledWith(busy.id);
         expect(mockTerminateRunners).not.toHaveBeenCalledWith(young.id);
+      });
+
+      it('lists runners again once the listing is older than the maximum age', async () => {
+        // A runner can pick up a job after the listing. Once the listing is
+        // too old, the runner is read from a new listing, so its idle window
+        // is not started from the stale idle reading.
+        process.env.SCALE_DOWN_IDLE_CONFIRMATION_SECONDS = '300';
+        const first = registeredRunner('first', 60, 41);
+        const second = registeredRunner('second', 60, 42);
+        let now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        mockOctokit.paginate
+          .mockResolvedValueOnce([listedRunner(first, false), listedRunner(second, false)])
+          .mockResolvedValueOnce([listedRunner(first, false), listedRunner(second, true)]);
+        const listPage = vi
+          .fn()
+          .mockResolvedValueOnce({ runners: [first], nextToken: 'page-2' })
+          .mockImplementationOnce(async () => {
+            now += RUNNER_LISTING_MAX_AGE_MS + 1000;
+            return { runners: [second] };
+          });
+        mockedResolveCapability.mockReturnValue(() => ({ ...mockComputeProvider, listPage }));
+
+        try {
+          await scaleDown();
+        } finally {
+          clock.mockRestore();
+        }
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(2);
+        expect(mockMarkIdle).toHaveBeenCalledWith(first.id, expect.any(String));
+        expect(mockMarkIdle).not.toHaveBeenCalledWith(second.id, expect.any(String));
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+        expect(mockTerminateRunners).not.toHaveBeenCalled();
+      });
+
+      it('retries a failed listing once the failure is older than the maximum age', async () => {
+        const first = registeredRunner('first', 60, 41);
+        const second = registeredRunner('second', 60, 42);
+        let now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        mockOctokit.paginate
+          .mockRejectedValueOnce(new Error('listing unavailable'))
+          .mockResolvedValueOnce([listedRunner(first, false), listedRunner(second, false)]);
+        mockOctokit.actions.getSelfHostedRunnerForOrg.mockImplementation(async ({ runner_id }) => ({
+          data: { id: runner_id, name: `runner-${runner_id}`, busy: false, status: 'online' },
+        }));
+        const listPage = vi
+          .fn()
+          .mockResolvedValueOnce({ runners: [first], nextToken: 'page-2' })
+          .mockImplementationOnce(async () => {
+            now += RUNNER_LISTING_MAX_AGE_MS + 1000;
+            return { runners: [second] };
+          });
+        mockedResolveCapability.mockReturnValue(() => ({ ...mockComputeProvider, listPage }));
+
+        try {
+          await scaleDown();
+        } finally {
+          clock.mockRestore();
+        }
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(2);
+        // first: per-runner lookup and recheck. second: listing, then recheck.
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).toHaveBeenCalledTimes(3);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(first.id);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(second.id);
       });
 
       it('falls back to per-runner lookups once when the listing fails', async () => {
