@@ -51,6 +51,7 @@ module "runners" {
   disable_runner_autoupdate            = each.value.runner.auto_update_disabled
   enable_managed_runner_security_group = each.value.compute_provider.aws.ec2.managed_security_group_enabled
   enable_runner_detailed_monitoring    = each.value.compute_provider.aws.ec2.detailed_monitoring_enabled
+  enable_runner_nitro_enclaves         = each.value.compute_provider.aws.ec2.nitro_enclaves_enabled
   scale_down_schedule_expression       = each.value.orchestration_provider.webhook.lambda.scale.down.schedule_expression
   minimum_running_time_in_minutes      = each.value.orchestration_provider.webhook.lambda.scale.down.minimum_running_time_in_minutes
   runner_boot_time_in_minutes          = each.value.orchestration_provider.webhook.runner.boot_time_in_minutes

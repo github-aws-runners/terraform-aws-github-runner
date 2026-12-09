@@ -460,6 +460,11 @@ run "omits_on_demand_override_launch_template_by_default" {
   }
 
   assert {
+    condition     = length(aws_launch_template.runner["default"].enclave_options) == 0
+    error_message = "The launch template must omit enclave options by default."
+  }
+
+  assert {
     condition     = output.provider.resources.launch_template_name_on_demand_override == null
     error_message = "The on-demand-override launch template name output must be null when the feature is disabled."
   }
@@ -472,7 +477,7 @@ run "creates_on_demand_override_launch_template_when_capacity_type_override_enab
     config = {
       vpc_id         = "vpc-12345678"
       subnet_ids     = ["subnet-12345678"]
-      instance_types = ["m5.large"]
+      instance_types = ["m5.2xlarge"]
       ami = {
         filter = { state = ["available"] }
         owners = ["amazon"]
@@ -496,12 +501,20 @@ run "creates_on_demand_override_launch_template_when_capacity_type_override_enab
       managed_security_group_enabled          = true
       instance_target_capacity_type           = "spot"
       instance_capacity_type_override_enabled = true
+      nitro_enclaves_enabled                  = true
     }
   }
 
   assert {
     condition     = toset(keys(aws_launch_template.runner)) == toset(["default", "on_demand_override"])
     error_message = "Enabling instance_capacity_type_override_enabled must create both launch template variants."
+  }
+
+  assert {
+    condition = alltrue([
+      for template in values(aws_launch_template.runner) : one(template.enclave_options).enabled
+    ])
+    error_message = "Every launch template variant must enable Nitro Enclaves when opted in."
   }
 
   assert {
@@ -645,6 +658,23 @@ run "no_network_interfaces_keeps_instance_security_groups" {
     )
     error_message = "Without network interfaces, the security groups must stay on the instance."
   }
+}
+
+run "rejects_nitro_enclaves_with_nested_virtualization" {
+  command = plan
+
+  variables {
+    config = {
+      vpc_id                 = "vpc-12345678"
+      subnet_ids             = ["subnet-12345678"]
+      instance_types         = ["m8i.4xlarge"]
+      nitro_enclaves_enabled = true
+      cpu_options            = { nested_virtualization = "enabled" }
+      binaries_syncer        = { enabled = false }
+    }
+  }
+
+  expect_failures = [terraform_data.validate_config]
 }
 
 run "rejects_external_instance_profile_with_managed_role" {

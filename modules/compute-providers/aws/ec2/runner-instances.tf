@@ -254,6 +254,13 @@ resource "aws_launch_template" "runner" {
     }
   }
 
+  dynamic "enclave_options" {
+    for_each = var.config.nitro_enclaves_enabled ? [true] : []
+    content {
+      enabled = enclave_options.value
+    }
+  }
+
   dynamic "placement" {
     for_each = var.config.placement != null ? [var.config.placement] : []
     content {

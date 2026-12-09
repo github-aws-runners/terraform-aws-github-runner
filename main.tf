@@ -235,6 +235,7 @@ module "runners" {
   metadata_options                     = var.runner_metadata_options
   credit_specification                 = var.runner_credit_specification
   cpu_options                          = var.runner_cpu_options
+  enable_runner_nitro_enclaves         = var.enable_runner_nitro_enclaves
   placement                            = var.runner_placement
   license_specifications               = var.runner_license_specifications
   use_dedicated_host                   = var.use_dedicated_host

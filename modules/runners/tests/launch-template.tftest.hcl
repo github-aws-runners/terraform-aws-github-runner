@@ -70,6 +70,11 @@ run "omits_on_demand_override_launch_template_by_default" {
   }
 
   assert {
+    condition     = length(aws_launch_template.runner["default"].enclave_options) == 0
+    error_message = "The launch template must omit enclave options by default."
+  }
+
+  assert {
     condition     = aws_lambda_function.scale_up.environment[0].variables["ON_DEMAND_OVERRIDE_LAUNCH_TEMPLATE_NAME"] == ""
     error_message = "The scale-up Lambda must not get an on-demand-override launch template name when the feature is disabled."
   }
@@ -106,6 +111,36 @@ run "creates_on_demand_override_launch_template_when_capacity_type_override_enab
     condition     = aws_lambda_function.scale_up.environment[0].variables["ON_DEMAND_OVERRIDE_LAUNCH_TEMPLATE_NAME"] == aws_launch_template.runner["on_demand_override"].name
     error_message = "The scale-up Lambda must get the on-demand-override launch template name when the feature is enabled."
   }
+}
+
+run "enables_nitro_enclaves_on_each_launch_template" {
+  command = plan
+
+  variables {
+    instance_types                          = ["c7g.4xlarge"]
+    runner_architecture                     = "arm64"
+    instance_capacity_type_override_enabled = true
+    enable_runner_nitro_enclaves            = true
+  }
+
+  assert {
+    condition = alltrue([
+      for template in values(aws_launch_template.runner) : one(template.enclave_options).enabled
+    ])
+    error_message = "Every launch template variant must enable Nitro Enclaves when opted in."
+  }
+}
+
+run "rejects_nitro_enclaves_with_nested_virtualization" {
+  command = plan
+
+  variables {
+    instance_types               = ["m8i.4xlarge"]
+    enable_runner_nitro_enclaves = true
+    cpu_options                  = { nested_virtualization = "enabled" }
+  }
+
+  expect_failures = [aws_launch_template.runner]
 }
 
 run "creates_on_demand_override_launch_template_even_when_failover_is_configured" {
