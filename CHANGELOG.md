@@ -1,5 +1,25 @@
 # Changelog
 
+## [8.1.2](https://github.com/github-aws-runners/terraform-aws-github-runner/compare/v8.1.1...v8.1.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* preserve token TTL and runner identity in v2 ([#5594](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5594)) ([429ea72](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/429ea72607c568dcde7c685bdf0f34cf45a9b4ec))
+* **runners:** pace Parameter Store writes against the account-wide limit ([#5408](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5408)) ([e167368](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/e1673687ee7f439fae58e3fa57599f632d27b5d6))
+* **runners:** set security groups on the interfaces when network_interfaces is set ([#5561](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5561)) ([1ef888c](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/1ef888c0eabd3aa0026015fd1c3e560cc165c559))
+* **webhook:** replace matcher config chunks before deleting the old ones ([#5521](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5521)) ([fd1ef39](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/fd1ef39ddb63216d054a16f1d939524ad0bf931d))
+
+## [8.1.1](https://github.com/github-aws-runners/terraform-aws-github-runner/compare/v8.1.0...v8.1.1) (2026-11-12)
+
+
+### Bug Fixes
+
+* honor boot grace before scale-down identity lookup ([#5583](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5583)) ([e7aa391](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/e7aa3910ffee994c021834c825aaac4302ff7a51))
+* preserve sensitive bootstrap boundaries in v2 provider selection ([#5588](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5588)) ([1381802](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/1381802c45fd89f7f06caa2211818c657188f4ef))
+* **runners:** Skip runner file ownership change when user_name is unset ([#5574](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5574)) ([2cf37e5](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/2cf37e5276beceb9f97dc8ecff20873f44af19bd))
+* **termination-watcher:** look up the runner by exact name instead of paginating all runners ([#5573](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5573)) ([f6fc4e6](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/f6fc4e6c6dbfcdc1d4f7e13ea8c77d4b7f88975b))
+
 ## [8.1.0](https://github.com/github-aws-runners/terraform-aws-github-runner/compare/v8.0.0...v8.1.0) (2026-10-29)
 
 
