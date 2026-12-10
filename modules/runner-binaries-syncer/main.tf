@@ -51,7 +51,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "action_dist" {
     for_each = [lookup(var.server_side_encryption_configuration, "rule", {})]
 
     content {
-      bucket_key_enabled = lookup(rule.value, "bucket_key_enabled", null)
+      bucket_key_enabled       = lookup(rule.value, "bucket_key_enabled", null)
+      blocked_encryption_types = lookup(rule.value, "blocked_encryption_types", null)
 
       dynamic "apply_server_side_encryption_by_default" {
         for_each = length(keys(lookup(rule.value, "apply_server_side_encryption_by_default", {}))) == 0 ? [] : [
