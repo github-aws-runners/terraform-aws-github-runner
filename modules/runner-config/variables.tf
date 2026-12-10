@@ -146,8 +146,11 @@ variable "storage_provider" {
     - `storage_provider.aws.ssm.paths.root`: Root Parameter Store path for this runner configuration.
     - `storage_provider.aws.ssm.paths.tokens`: Path segment under `paths.root` used for registration tokens and just-in-time configuration.
     - `storage_provider.aws.ssm.paths.config`: Path segment under `paths.root` used for persistent runner configuration.
+    - `storage_provider.aws.ssm.ttl_seconds.tokens`: Optional positive whole-second TTL for runtime registration-token and JIT parameters. Null leaves expiration disabled.
     - `storage_provider.aws.ssm.kms_key_id`: Optional customer-managed KMS key ARN used by control-plane IAM policies to decrypt shared GitHub App parameters. The ARN may be unknown until apply; null omits the provider-owned KMS statements. It does not select encryption for runtime-created runner parameters.
     - `storage_provider.aws.ssm.tags`: Shared tags for SSM-related resources. These override module-level `tags` and are inherited by parameter and housekeeper resources.
+    - `storage_provider.aws.ssm.parameters.max_concurrent_invocations`: Expected number of concurrent scale-up and pool Lambda invocations writing to Parameter Store. Each invocation paces its writes to a share of the account-wide write-rate limit. The default is `1`.
+    - `storage_provider.aws.ssm.parameters.max_writes_per_second`: Parameter Store write rate to pace against, in writes per second. AWS documents a `PutParameter` quota of 3 TPS per account and Region (10 TPS with higher throughput enabled). The default of 40 keeps the previous pacing; lower it if `PutParameter` calls are throttled.
     - `storage_provider.aws.ssm.parameters.tags`: Tags for Terraform-managed runner configuration parameters and temporary parameters created by the scale-up and pool Lambdas. These override module-level and `storage_provider.aws.ssm.tags` values with the same key.
     - `storage_provider.aws.ssm.housekeeper.schedule_expression`: EventBridge schedule expression that invokes the SSM housekeeper.
     - `storage_provider.aws.ssm.housekeeper.state`: EventBridge rule state, such as `ENABLED` or `DISABLED`.
@@ -171,10 +174,15 @@ variable "storage_provider" {
           tokens = string
           config = string
         })
+        ttl_seconds = optional(object({
+          tokens = optional(number, null)
+        }), {})
         kms_key_id = optional(string, null)
         tags       = optional(map(string), {})
         parameters = optional(object({
-          tags = optional(map(string), {})
+          tags                       = optional(map(string), {})
+          max_concurrent_invocations = optional(number, 1)
+          max_writes_per_second      = optional(number, 40)
         }), {})
         housekeeper = optional(object({
           schedule_expression = optional(string, "rate(1 day)")
@@ -201,6 +209,13 @@ variable "storage_provider" {
     })
   })
 
+  validation {
+    condition = var.storage_provider.aws.ssm.ttl_seconds.tokens == null ? true : (
+      var.storage_provider.aws.ssm.ttl_seconds.tokens > 0 &&
+      floor(var.storage_provider.aws.ssm.ttl_seconds.tokens) == var.storage_provider.aws.ssm.ttl_seconds.tokens
+    )
+    error_message = "`storage_provider.aws.ssm.ttl_seconds.tokens` must be a positive whole number of seconds."
+  }
 }
 
 variable "observability" {

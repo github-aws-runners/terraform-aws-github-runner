@@ -324,12 +324,13 @@ run "separates_provider_runner_and_ssm_tags" {
       }
       managed_security_group_enabled = true
       tags = {
-        Name                     = "runner-name"
-        Scope                    = "runner"
-        RunnerOnly               = "runner"
-        "ghr:environment"        = "runner-override"
-        "ghr:ssm_config_path"    = "/runner/override"
-        "ghr:runner_name_prefix" = "runner-override"
+        Name                                = "runner-name"
+        Scope                               = "runner"
+        RunnerOnly                          = "runner"
+        "ghr:environment"                   = "runner-override"
+        "ghr:ssm_config_path"               = "/runner/override"
+        "ghr:runner_name_prefix"            = "runner-override"
+        "ghr:registered_runner_name_prefix" = "untrusted-override"
       }
     }
     tags = {
@@ -407,6 +408,7 @@ run "separates_provider_runner_and_ssm_tags" {
         && tag_specification.tags["ghr:environment"] == "provider-test"
         && tag_specification.tags["ghr:ssm_config_path"] == "/github-runner/provider-test/config"
         && tag_specification.tags["ghr:runner_name_prefix"] == "required-prefix"
+        && try(tag_specification.tags["ghr:registered_runner_name_prefix"], null) == "required-prefix"
       )
     ])
     error_message = "Runner resource tags must apply runner overrides while protecting mandatory bootstrap tags."
@@ -458,6 +460,11 @@ run "omits_on_demand_override_launch_template_by_default" {
   }
 
   assert {
+    condition     = length(aws_launch_template.runner["default"].enclave_options) == 0
+    error_message = "The launch template must omit enclave options by default."
+  }
+
+  assert {
     condition     = output.provider.resources.launch_template_name_on_demand_override == null
     error_message = "The on-demand-override launch template name output must be null when the feature is disabled."
   }
@@ -470,7 +477,7 @@ run "creates_on_demand_override_launch_template_when_capacity_type_override_enab
     config = {
       vpc_id         = "vpc-12345678"
       subnet_ids     = ["subnet-12345678"]
-      instance_types = ["m5.large"]
+      instance_types = ["m5.2xlarge"]
       ami = {
         filter = { state = ["available"] }
         owners = ["amazon"]
@@ -494,12 +501,20 @@ run "creates_on_demand_override_launch_template_when_capacity_type_override_enab
       managed_security_group_enabled          = true
       instance_target_capacity_type           = "spot"
       instance_capacity_type_override_enabled = true
+      nitro_enclaves_enabled                  = true
     }
   }
 
   assert {
     condition     = toset(keys(aws_launch_template.runner)) == toset(["default", "on_demand_override"])
     error_message = "Enabling instance_capacity_type_override_enabled must create both launch template variants."
+  }
+
+  assert {
+    condition = alltrue([
+      for template in values(aws_launch_template.runner) : one(template.enclave_options).enabled
+    ])
+    error_message = "Every launch template variant must enable Nitro Enclaves when opted in."
   }
 
   assert {
@@ -582,6 +597,84 @@ run "network_interfaces_accepts_explicit_configuration" {
     )
     error_message = "Setting network_interfaces must render every configured interface on the launch template."
   }
+}
+
+run "network_interfaces_move_security_groups_to_the_interfaces" {
+  command = plan
+
+  variables {
+    config = {
+      vpc_id                         = "vpc-12345678"
+      subnet_ids                     = ["subnet-12345678"]
+      instance_types                 = ["m5.large"]
+      managed_security_group_enabled = false
+      additional_security_group_ids  = ["sg-shared"]
+      binaries_syncer = {
+        enabled = false
+      }
+      network_interfaces = [
+        { device_index = 0 },
+        { device_index = 1, security_groups = ["sg-own"] },
+        { device_index = 2, network_interface_id = "eni-12345678" },
+      ]
+    }
+  }
+
+  assert {
+    condition     = length(aws_launch_template.runner["default"].vpc_security_group_ids) == 0
+    error_message = "Instance-level security groups must not be set together with network interfaces."
+  }
+
+  assert {
+    condition = (
+      toset(aws_launch_template.runner["default"].network_interfaces[0].security_groups) == toset(["sg-shared"])
+      && toset(aws_launch_template.runner["default"].network_interfaces[1].security_groups) == toset(["sg-own"])
+      && length(coalesce(aws_launch_template.runner["default"].network_interfaces[2].security_groups, [])) == 0
+    )
+    error_message = "Interfaces without security groups must get the runner security groups, except interfaces that attach an existing ENI."
+  }
+}
+
+run "no_network_interfaces_keeps_instance_security_groups" {
+  command = plan
+
+  variables {
+    config = {
+      vpc_id                         = "vpc-12345678"
+      subnet_ids                     = ["subnet-12345678"]
+      instance_types                 = ["m5.large"]
+      managed_security_group_enabled = false
+      additional_security_group_ids  = ["sg-shared"]
+      binaries_syncer = {
+        enabled = false
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      toset(aws_launch_template.runner["default"].vpc_security_group_ids) == toset(["sg-shared"])
+      && length(aws_launch_template.runner["default"].network_interfaces) == 0
+    )
+    error_message = "Without network interfaces, the security groups must stay on the instance."
+  }
+}
+
+run "rejects_nitro_enclaves_with_nested_virtualization" {
+  command = plan
+
+  variables {
+    config = {
+      vpc_id                 = "vpc-12345678"
+      subnet_ids             = ["subnet-12345678"]
+      instance_types         = ["m8i.4xlarge"]
+      nitro_enclaves_enabled = true
+      cpu_options            = { nested_virtualization = "enabled" }
+      binaries_syncer        = { enabled = false }
+    }
+  }
+
+  expect_failures = [terraform_data.validate_config]
 }
 
 run "rejects_external_instance_profile_with_managed_role" {

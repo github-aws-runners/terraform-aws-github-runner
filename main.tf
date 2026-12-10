@@ -235,6 +235,7 @@ module "runners" {
   metadata_options                     = var.runner_metadata_options
   credit_specification                 = var.runner_credit_specification
   cpu_options                          = var.runner_cpu_options
+  enable_runner_nitro_enclaves         = var.enable_runner_nitro_enclaves
   placement                            = var.runner_placement
   license_specifications               = var.runner_license_specifications
   use_dedicated_host                   = var.use_dedicated_host
@@ -266,7 +267,9 @@ module "runners" {
   runner_name_prefix                                             = var.runner_name_prefix
   parameter_store_tags                                           = var.parameter_store_tags
 
-  scale_up_reserved_concurrent_executions = var.scale_up_reserved_concurrent_executions
+  scale_up_reserved_concurrent_executions        = var.scale_up_reserved_concurrent_executions
+  ssm_parameter_store_max_concurrent_invocations = var.ssm_parameter_store_max_concurrent_invocations
+  ssm_parameter_store_max_writes_per_second      = var.ssm_parameter_store_max_writes_per_second
 
   associate_public_ipv4_address = var.associate_public_ipv4_address
   network_interfaces            = var.runner_network_interfaces

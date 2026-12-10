@@ -70,6 +70,11 @@ run "omits_on_demand_override_launch_template_by_default" {
   }
 
   assert {
+    condition     = length(aws_launch_template.runner["default"].enclave_options) == 0
+    error_message = "The launch template must omit enclave options by default."
+  }
+
+  assert {
     condition     = aws_lambda_function.scale_up.environment[0].variables["ON_DEMAND_OVERRIDE_LAUNCH_TEMPLATE_NAME"] == ""
     error_message = "The scale-up Lambda must not get an on-demand-override launch template name when the feature is disabled."
   }
@@ -108,6 +113,36 @@ run "creates_on_demand_override_launch_template_when_capacity_type_override_enab
   }
 }
 
+run "enables_nitro_enclaves_on_each_launch_template" {
+  command = plan
+
+  variables {
+    instance_types                          = ["c7g.4xlarge"]
+    runner_architecture                     = "arm64"
+    instance_capacity_type_override_enabled = true
+    enable_runner_nitro_enclaves            = true
+  }
+
+  assert {
+    condition = alltrue([
+      for template in values(aws_launch_template.runner) : one(template.enclave_options).enabled
+    ])
+    error_message = "Every launch template variant must enable Nitro Enclaves when opted in."
+  }
+}
+
+run "rejects_nitro_enclaves_with_nested_virtualization" {
+  command = plan
+
+  variables {
+    instance_types               = ["m8i.4xlarge"]
+    enable_runner_nitro_enclaves = true
+    cpu_options                  = { nested_virtualization = "enabled" }
+  }
+
+  expect_failures = [aws_launch_template.runner]
+}
+
 run "creates_on_demand_override_launch_template_even_when_failover_is_configured" {
   command = plan
 
@@ -132,5 +167,110 @@ run "creates_on_demand_override_launch_template_even_when_failover_is_configured
       ], "spot-instances-request")
     ])
     error_message = "Neither variant should tag spot-instances-request when on_demand_failover_for_errors is configured."
+  }
+}
+
+run "network_interfaces_move_security_groups_to_the_interfaces" {
+  command = plan
+
+  variables {
+    enable_managed_runner_security_group = false
+    runner_additional_security_group_ids = ["sg-shared"]
+    network_interfaces = [
+      { device_index = 0 },
+      { device_index = 1, security_groups = ["sg-own"] },
+      { device_index = 2, network_interface_id = "eni-12345678" },
+    ]
+  }
+
+  assert {
+    condition     = length(aws_launch_template.runner["default"].vpc_security_group_ids) == 0
+    error_message = "Instance-level security groups must not be set together with network interfaces."
+  }
+
+  assert {
+    condition = (
+      toset(aws_launch_template.runner["default"].network_interfaces[0].security_groups) == toset(["sg-shared"])
+      && toset(aws_launch_template.runner["default"].network_interfaces[1].security_groups) == toset(["sg-own"])
+      && length(coalesce(aws_launch_template.runner["default"].network_interfaces[2].security_groups, [])) == 0
+    )
+    error_message = "Interfaces without security groups must get the runner security groups, except interfaces that attach an existing ENI."
+  }
+}
+
+run "no_network_interfaces_keeps_instance_security_groups" {
+  command = plan
+
+  variables {
+    enable_managed_runner_security_group = false
+    runner_additional_security_group_ids = ["sg-shared"]
+  }
+
+  assert {
+    condition = (
+      toset(aws_launch_template.runner["default"].vpc_security_group_ids) == toset(["sg-shared"])
+      && length(aws_launch_template.runner["default"].network_interfaces) == 0
+    )
+    error_message = "Without network interfaces, the security groups must stay on the instance."
+  }
+}
+
+run "registration_jit_prefix" {
+  command = plan
+  variables {
+    enable_ephemeral_runners = true
+    enable_jit_config        = null
+    runner_name_prefix       = "jit-"
+    runner_ec2_tags = {
+      "ghr:runner_name_prefix"            = "tag-"
+      "ghr:registered_runner_name_prefix" = "untrusted-"
+    }
+  }
+  assert {
+    condition = alltrue([
+      for template in values(aws_launch_template.runner) :
+      one([for tags in template.tag_specifications : tags.tags["ghr:registered_runner_name_prefix"] if tags.resource_type == "instance"]) == "jit-"
+    ])
+    error_message = "Cleanup's authoritative prefix must match the registration path and cannot be overridden by user tags."
+  }
+}
+
+run "registration_non_jit_prefix" {
+  command = plan
+  variables {
+    enable_ephemeral_runners = true
+    enable_jit_config        = false
+    runner_name_prefix       = "jit-"
+    runner_ec2_tags = {
+      "ghr:runner_name_prefix"            = "tag-"
+      "ghr:registered_runner_name_prefix" = "untrusted-"
+    }
+  }
+  assert {
+    condition = alltrue([
+      for template in values(aws_launch_template.runner) :
+      one([for tags in template.tag_specifications : tags.tags["ghr:registered_runner_name_prefix"] if tags.resource_type == "instance"]) == "tag-"
+    ])
+    error_message = "Cleanup's authoritative prefix must match the registration path and cannot be overridden by user tags."
+  }
+}
+
+run "registration_persistent_prefix" {
+  command = plan
+  variables {
+    enable_ephemeral_runners = false
+    enable_jit_config        = true
+    runner_name_prefix       = "jit-"
+    runner_ec2_tags = {
+      "ghr:runner_name_prefix"            = "tag-"
+      "ghr:registered_runner_name_prefix" = "untrusted-"
+    }
+  }
+  assert {
+    condition = alltrue([
+      for template in values(aws_launch_template.runner) :
+      one([for tags in template.tag_specifications : tags.tags["ghr:registered_runner_name_prefix"] if tags.resource_type == "instance"]) == "tag-"
+    ])
+    error_message = "Cleanup's authoritative prefix must match the registration path and cannot be overridden by user tags."
   }
 }

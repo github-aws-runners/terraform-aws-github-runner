@@ -51,6 +51,7 @@ module "runners" {
   disable_runner_autoupdate            = each.value.runner.auto_update_disabled
   enable_managed_runner_security_group = each.value.compute_provider.aws.ec2.managed_security_group_enabled
   enable_runner_detailed_monitoring    = each.value.compute_provider.aws.ec2.detailed_monitoring_enabled
+  enable_runner_nitro_enclaves         = each.value.compute_provider.aws.ec2.nitro_enclaves_enabled
   scale_down_schedule_expression       = each.value.orchestration_provider.webhook.lambda.scale.down.schedule_expression
   minimum_running_time_in_minutes      = each.value.orchestration_provider.webhook.lambda.scale.down.minimum_running_time_in_minutes
   runner_boot_time_in_minutes          = each.value.orchestration_provider.webhook.runner.boot_time_in_minutes
@@ -98,6 +99,8 @@ module "runners" {
   runner_group_name                                              = each.value.runner.group_name
   runner_name_prefix                                             = each.value.runner.name_prefix
   parameter_store_tags                                           = each.value.storage_provider.aws.ssm.parameters.tags
+  ssm_parameter_store_max_concurrent_invocations                 = each.value.storage_provider.aws.ssm.parameters.max_concurrent_invocations
+  ssm_parameter_store_max_writes_per_second                      = each.value.storage_provider.aws.ssm.parameters.max_writes_per_second
 
   scale_up_reserved_concurrent_executions = each.value.orchestration_provider.webhook.lambda.scale.up.reserved_concurrent_executions
 

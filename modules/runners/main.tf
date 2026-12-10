@@ -158,13 +158,15 @@ locals {
     ena_srd_specification             = null
   }
 
+  runner_security_group_ids = compact(concat(
+    var.enable_managed_runner_security_group ? [aws_security_group.runner_sg[0].id] : [],
+    var.runner_additional_security_group_ids,
+  ))
+
   network_interfaces = length(var.network_interfaces) > 0 ? var.network_interfaces : (
     var.associate_public_ipv4_address ? [merge(local.network_interfaces_zero, {
       associate_public_ip_address = true
-      security_groups = compact(concat(
-        var.enable_managed_runner_security_group ? [aws_security_group.runner_sg[0].id] : [],
-        var.runner_additional_security_group_ids,
-      ))
+      security_groups             = local.runner_security_group_ids
     })] : []
   )
 }
@@ -229,6 +231,13 @@ resource "aws_launch_template" "runner" {
     }
   }
 
+  dynamic "enclave_options" {
+    for_each = var.enable_runner_nitro_enclaves ? [true] : []
+    content {
+      enabled = enclave_options.value
+    }
+  }
+
   dynamic "placement" {
     for_each = var.placement != null ? [var.placement] : []
     content {
@@ -264,10 +273,8 @@ resource "aws_launch_template" "runner" {
   key_name                             = var.key_name
   ebs_optimized                        = var.ebs_optimized
 
-  vpc_security_group_ids = !var.associate_public_ipv4_address ? compact(concat(
-    var.enable_managed_runner_security_group ? [aws_security_group.runner_sg[0].id] : [],
-    var.runner_additional_security_group_ids,
-  )) : []
+  # EC2 rejects instance-level security groups combined with network interfaces.
+  vpc_security_group_ids = length(local.network_interfaces) == 0 ? local.runner_security_group_ids : []
 
   tag_specifications {
     resource_type = "instance"
@@ -279,7 +286,12 @@ resource "aws_launch_template" "runner" {
       {
         "ghr:runner_name_prefix" = var.runner_name_prefix
       },
-      var.runner_ec2_tags
+      var.runner_ec2_tags,
+      {
+        # JIT uses the configured prefix; config.sh uses the overridable EC2 tag.
+        # Keep this authoritative tag after user tags so cleanup can avoid scans.
+        "ghr:registered_runner_name_prefix" = var.enable_ephemeral_runners && coalesce(var.enable_jit_config, var.enable_ephemeral_runners) ? var.runner_name_prefix : lookup(var.runner_ec2_tags, "ghr:runner_name_prefix", var.runner_name_prefix)
+      }
     )
   }
 
@@ -338,6 +350,13 @@ resource "aws_launch_template" "runner" {
 
   update_default_version = true
 
+  lifecycle {
+    precondition {
+      condition     = !var.enable_runner_nitro_enclaves || try(var.cpu_options.nested_virtualization != "enabled", true)
+      error_message = "Nitro Enclaves and nested virtualization cannot both be enabled on a runner instance."
+    }
+  }
+
   dynamic "network_interfaces" {
     for_each = local.network_interfaces
     content {
@@ -359,7 +378,7 @@ resource "aws_launch_template" "runner" {
       network_interface_id         = try(network_interfaces.value.network_interface_id, null)
       primary_ipv6                 = try(network_interfaces.value.primary_ipv6, null)
       private_ip_address           = try(network_interfaces.value.private_ip_address, null)
-      security_groups              = try(network_interfaces.value.security_groups, null)
+      security_groups              = try(network_interfaces.value.security_groups, null) != null || try(network_interfaces.value.network_interface_id, null) != null ? try(network_interfaces.value.security_groups, null) : local.runner_security_group_ids
       subnet_id                    = try(network_interfaces.value.subnet_id, null)
 
       dynamic "connection_tracking_specification" {

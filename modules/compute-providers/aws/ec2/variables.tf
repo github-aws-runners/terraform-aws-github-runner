@@ -83,6 +83,7 @@ variable "config" {
     - `key_name`: Optional EC2 key-pair name.
     - `additional_security_group_ids`: Existing security groups attached to runners.
     - `detailed_monitoring_enabled`: Enables detailed EC2 monitoring.
+    - `nitro_enclaves_enabled`: Enables Nitro Enclaves at launch on EC2 runners, as required for AWS Nitro Sandboxes.
     - `egress_rules`: Rules created on the managed security group.
     - `egress_rules[].cidr_blocks`: IPv4 CIDR destinations.
     - `egress_rules[].ipv6_cidr_blocks`: IPv6 CIDR destinations.
@@ -118,7 +119,7 @@ variable "config" {
     - `license_specifications`: License Manager configurations added to the launch template.
     - `license_specifications[].license_configuration_arn`: ARN of an AWS License Manager license configuration.
     - `associate_public_ipv4_address`: Associates a public IPv4 address with runner network interfaces.
-    - `network_interfaces`: Advanced network interface configuration for the launch template. Leave empty to keep using `associate_public_ipv4_address` for a simple single-interface setup.
+    - `network_interfaces`: Advanced network interface configuration for the launch template. Leave empty to keep using `associate_public_ipv4_address` for a simple single-interface setup. When set, security groups are set on the interfaces, not on the instance. An interface without `security_groups` gets the managed security group and `additional_security_group_ids`, unless it attaches an existing `network_interface_id`.
     - `on_demand_failover_for_errors`: EC2 errors that trigger on-demand fallback after a Spot failure.
     - `scale_errors`: EC2 errors treated as retryable scale-up failures.
     - `use_dedicated_host`: Enables the dedicated-host launch path.
@@ -197,6 +198,7 @@ variable "config" {
     key_name                      = optional(string, null)
     additional_security_group_ids = optional(list(string), [])
     detailed_monitoring_enabled   = optional(bool, false)
+    nitro_enclaves_enabled        = optional(bool, false)
     egress_rules = optional(list(object({
       cidr_blocks      = list(string)
       ipv6_cidr_blocks = list(string)

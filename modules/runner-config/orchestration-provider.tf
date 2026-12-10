@@ -1,4 +1,8 @@
 locals {
+  ssm_token_environment_variables = var.storage_provider.aws.ssm.ttl_seconds.tokens != null ? {
+    SSM_TOKEN_TTL_SECONDS = tostring(var.storage_provider.aws.ssm.ttl_seconds.tokens)
+  } : {}
+
   orchestration_providers = {
     for provider_type, provider_config in var.orchestration_provider : provider_type => provider_config
     if provider_config != null
@@ -47,14 +51,18 @@ module "orchestration_webhook" {
   storage_provider = {
     aws = {
       ssm = {
-        token_path           = local.token_path
-        token_path_arn       = local.arn_ssm_parameters_path_tokens
-        config_path          = "${var.storage_provider.aws.ssm.paths.root}/${var.storage_provider.aws.ssm.paths.config}"
-        config_path_arn      = local.arn_ssm_parameters_path_config
-        kms_key_id           = local.kms_key_id
-        parameter_store_tags = local.parameter_store_tags
+        token_path                                 = local.token_path
+        token_path_arn                             = local.arn_ssm_parameters_path_tokens
+        config_path                                = "${var.storage_provider.aws.ssm.paths.root}/${var.storage_provider.aws.ssm.paths.config}"
+        config_path_arn                            = local.arn_ssm_parameters_path_config
+        kms_key_id                                 = local.kms_key_id
+        parameter_store_tags                       = local.parameter_store_tags
+        parameter_store_max_concurrent_invocations = var.storage_provider.aws.ssm.parameters.max_concurrent_invocations
+        parameter_store_max_writes_per_second      = var.storage_provider.aws.ssm.parameters.max_writes_per_second
       }
     }
+    scale_up = { environment_variables = local.ssm_token_environment_variables }
+    pool     = { environment_variables = local.ssm_token_environment_variables }
   }
   observability = var.observability
 
