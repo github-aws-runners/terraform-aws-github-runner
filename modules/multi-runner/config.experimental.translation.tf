@@ -256,6 +256,9 @@ locals {
             runner_deregistration = {
               enabled = var.instance_termination_watcher.enable_runner_deregistration
             }
+            stop_runner_on_spot_interruption = {
+              enabled = var.instance_termination_watcher.stop_runner_on_spot_interruption
+            }
             spot_termination_handler = {
               enabled = var.instance_termination_watcher.features.enable_spot_termination_handler
             }

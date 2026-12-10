@@ -33,7 +33,8 @@ locals {
       enable_spot_termination_handler              = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.spot_termination_handler.enabled
       enable_spot_termination_notification_watcher = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.spot_termination_notification_watcher.enabled
     }
-    enable_runner_deregistration = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.runner_deregistration.enabled
+    stop_runner_on_spot_interruption = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.stop_runner_on_spot_interruption.enabled
+    enable_runner_deregistration     = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.runner_deregistration.enabled
     github_app_parameters = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.runner_deregistration.enabled ? {
       id                            = local.github_app_parameters.id
       key_base64                    = local.github_app_parameters.key_base64

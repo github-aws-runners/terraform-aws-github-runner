@@ -254,14 +254,15 @@ run "empty_v2_map_translates_stable_inputs" {
     key_name                             = "stable-key"
     associate_public_ipv4_address        = true
     instance_termination_watcher = {
-      enable                       = true
-      enable_runner_deregistration = false
-      environment_variables        = { MODE = "stable-test" }
-      memory_size                  = 256
-      timeout                      = 40
-      zip                          = "watcher.zip"
-      s3_key                       = "watcher.zip"
-      s3_object_version            = "watcher-version"
+      enable                           = true
+      enable_runner_deregistration     = false
+      stop_runner_on_spot_interruption = true
+      environment_variables            = { MODE = "stable-test" }
+      memory_size                      = 256
+      timeout                          = 40
+      zip                              = "watcher.zip"
+      s3_key                           = "watcher.zip"
+      s3_object_version                = "watcher-version"
     }
     runner_binaries_s3_sse_configuration = {
       rule = {
@@ -444,6 +445,7 @@ run "empty_v2_map_translates_stable_inputs" {
       && local.stable_to_v2.compute_provider.aws.ec2.runner_binaries.s3.encryption.sse_algorithm == "aws:kms"
       && local.stable_to_v2.compute_provider.aws.ec2.runner_binaries.s3.encryption.kms_master_key_id == "arn:aws:kms:eu-west-1:123456789012:key/binaries"
       && local.stable_to_v2.compute_provider.aws.ec2.instance_termination_watcher.enabled == var.instance_termination_watcher.enable
+      && local.stable_to_v2.compute_provider.aws.ec2.instance_termination_watcher.features.stop_runner_on_spot_interruption.enabled == true
     )
     error_message = "The stable-to-experimental adapter must preserve nested legacy values without relying on the selector."
   }

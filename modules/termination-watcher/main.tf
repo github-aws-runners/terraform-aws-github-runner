@@ -37,6 +37,42 @@ locals {
     ])
   })
 
+  # Stop the runner (SSM Run Command) when a spot interruption notice arrives, so a running job is cancelled
+  # and reported to GitHub before the instance is reclaimed. Only the notification Lambda uses this.
+  stop_runner_on_spot_interruption = var.config.stop_runner_on_spot_interruption
+
+  stop_runner_env_vars = local.stop_runner_on_spot_interruption ? {
+    ENABLE_STOP_RUNNER_ON_SPOT_INTERRUPTION = "true"
+  } : {}
+
+  # Same tags the Lambda uses to decide which instances it acts on (default: ghr:environment = prefix).
+  stop_runner_tag_filters = coalesce(var.config.tag_filters, { "ghr:environment" = coalesce(var.config.prefix, "") })
+  stop_runner_partition   = coalesce(var.config.aws_partition, "aws")
+
+  stop_runner_policy_json = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "SendCommandDocuments"
+        Effect = "Allow"
+        Action = ["ssm:SendCommand"]
+        Resource = [
+          "arn:${local.stop_runner_partition}:ssm:*::document/AWS-RunShellScript",
+          "arn:${local.stop_runner_partition}:ssm:*::document/AWS-RunPowerShellScript",
+        ]
+      },
+      {
+        Sid      = "SendCommandTaggedInstances"
+        Effect   = "Allow"
+        Action   = ["ssm:SendCommand"]
+        Resource = ["arn:${local.stop_runner_partition}:ec2:*:*:instance/*"]
+        Condition = {
+          StringLike = { for k, v in local.stop_runner_tag_filters : "ssm:resourceTag/${k}" => "${v}*" }
+        }
+      }
+    ]
+  })
+
   environment_variables = {
     ENABLE_METRICS_SPOT_WARNING = var.config.metrics != null ? var.config.metrics.enable && var.config.metrics.metric.enable_spot_termination_warning : false
     TAG_FILTERS                 = jsonencode(var.config.tag_filters)
@@ -51,5 +87,8 @@ locals {
     _deregistration_env_vars      = local.deregistration_env_vars
     _ssm_policy_json              = local.ssm_policy_json
     _enable_runner_deregistration = local.enable_runner_deregistration
+    _stop_runner_env_vars         = local.stop_runner_env_vars
+    _stop_runner_policy_json      = local.stop_runner_policy_json
+    _stop_runner_on_interruption  = local.stop_runner_on_spot_interruption
   })
 }

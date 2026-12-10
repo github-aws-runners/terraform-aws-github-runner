@@ -33,6 +33,7 @@ const config = {
   tagFilters: { 'ghr:environment': 'test' },
   prefix: 'runners',
   enableRunnerDeregistration: true,
+  stopRunnerOnSpotInterruption: false,
   ghesApiUrl: '',
 };
 
@@ -116,6 +117,7 @@ describe('handle termination warning', () => {
       tagFilters: { 'ghr:environment': '_NO_MATCH_' },
       prefix: 'runners',
       enableRunnerDeregistration: true,
+      stopRunnerOnSpotInterruption: false,
       ghesApiUrl: '',
     });
 

@@ -7,6 +7,7 @@ export class Config {
   prefix: string;
   enableRunnerDeregistration: boolean;
   ghesApiUrl: string;
+  stopRunnerOnSpotInterruption: boolean;
 
   constructor() {
     const logger = createChildLogger('config-resolver');
@@ -17,6 +18,7 @@ export class Config {
     this.createSpotTerminationMetric = process.env.ENABLE_METRICS_SPOT_TERMINATION === 'true';
     this.prefix = process.env.PREFIX ?? '';
     this.enableRunnerDeregistration = process.env.ENABLE_RUNNER_DEREGISTRATION === 'true';
+    this.stopRunnerOnSpotInterruption = process.env.ENABLE_STOP_RUNNER_ON_SPOT_INTERRUPTION === 'true';
     this.ghesApiUrl = process.env.GHES_URL ?? '';
     this.tagFilters = { 'ghr:environment': this.prefix };
 

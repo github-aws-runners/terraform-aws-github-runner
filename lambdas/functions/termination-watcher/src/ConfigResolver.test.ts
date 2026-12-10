@@ -76,6 +76,14 @@ describe('Test ConfigResolver', () => {
       expect(config.enableRunnerDeregistration).toBe(true);
     });
 
+    it('should enable stop runner on spot interruption only when env var is true', () => {
+      delete process.env.ENABLE_STOP_RUNNER_ON_SPOT_INTERRUPTION;
+      expect(new Config().stopRunnerOnSpotInterruption).toBe(false);
+      process.env.ENABLE_STOP_RUNNER_ON_SPOT_INTERRUPTION = 'true';
+      expect(new Config().stopRunnerOnSpotInterruption).toBe(true);
+      delete process.env.ENABLE_STOP_RUNNER_ON_SPOT_INTERRUPTION;
+    });
+
     it('should set GHES URL when provided', () => {
       process.env.GHES_URL = 'https://github.internal.co/api/v3';
       const config = new Config();

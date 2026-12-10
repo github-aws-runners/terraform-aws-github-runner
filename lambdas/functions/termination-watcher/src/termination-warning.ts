@@ -5,6 +5,7 @@ import { Config } from './ConfigResolver';
 import { tagFilter, getInstances } from './ec2';
 import { metricEvent } from './metric-event';
 import { deregisterRunner } from './deregister';
+import { stopRunner } from './stop-runner';
 
 const logger = createChildLogger('termination-warning');
 
@@ -29,6 +30,10 @@ async function createMetricForInstances(
       const isSpotInterruption = event['detail-type'] === 'EC2 Spot Instance Interruption Warning';
       const metricName = isSpotInterruption && config.createSpotWarningMetric ? 'SpotInterruptionWarning' : undefined;
       metricEvent(instance, event, metricName, logger);
+      if (isSpotInterruption) {
+        // Stop the job first: deregistration is refused (422) while the runner is busy.
+        await stopRunner(instance, config);
+      }
       await deregisterRunner(instance, config);
     } else {
       logger.debug(
