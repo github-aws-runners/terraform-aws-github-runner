@@ -167,6 +167,7 @@ __metadata:
     "@aws-github-runner/storage-providers": "npm:*"
     "@aws-sdk/client-ec2": "npm:^3.1009.0"
     "@aws-sdk/client-sqs": "npm:^3.1009.0"
+    "@aws-sdk/client-ssm": "npm:^3.1009.0"
     "@aws-sdk/types": "npm:^3.973.6"
     "@middy/core": "npm:^6.4.5"
     "@octokit/auth-app": "npm:8.2.0"

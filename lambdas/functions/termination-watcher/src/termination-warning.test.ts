@@ -1,4 +1,5 @@
 import { EC2Client, Instance } from '@aws-sdk/client-ec2';
+import { SSMClient, SendCommandCommand } from '@aws-sdk/client-ssm';
 import { mockClient } from 'aws-sdk-client-mock';
 import 'aws-sdk-client-mock-jest';
 import { handle } from './termination-warning';
@@ -26,6 +27,7 @@ vi.mock('./ec2', async (importOriginal) => {
 });
 
 mockClient(EC2Client);
+const ssmMock = mockClient(SSMClient);
 
 const config = {
   createSpotWarningMetric: true,
@@ -33,6 +35,7 @@ const config = {
   tagFilters: { 'ghr:environment': 'test' },
   prefix: 'runners',
   enableRunnerDeregistration: true,
+  stopRunnerOnSpotInterruption: false,
   ghesApiUrl: '',
 };
 
@@ -109,6 +112,7 @@ describe('handle termination warning', () => {
       tagFilters: { 'ghr:environment': '_NO_MATCH_' },
       prefix: 'runners',
       enableRunnerDeregistration: true,
+      stopRunnerOnSpotInterruption: false,
       ghesApiUrl: '',
     });
 
@@ -123,5 +127,59 @@ describe('handle termination warning', () => {
 
     expect(metricEvent).toHaveBeenCalledWith(instance, stateChangeEvent, undefined, expect.anything());
     expect(deregisterRunner).toHaveBeenCalledWith(instance, config);
+  });
+
+  describe('stop runner on spot interruption', () => {
+    const stopConfig = { ...config, stopRunnerOnSpotInterruption: true };
+
+    beforeEach(() => {
+      ssmMock.reset();
+      ssmMock.on(SendCommandCommand).resolves({ Command: { CommandId: 'cmd-1' } });
+    });
+
+    it('sends nothing when the setting is off', async () => {
+      vi.mocked(getInstances).mockResolvedValue([instance]);
+      await handle(spotEvent, config);
+      expect(ssmMock).not.toHaveReceivedCommand(SendCommandCommand);
+    });
+
+    it('sends the command before deregistering', async () => {
+      vi.mocked(getInstances).mockResolvedValue([instance]);
+      const order: string[] = [];
+      ssmMock.on(SendCommandCommand).callsFake(async () => {
+        order.push('ssm');
+        return { Command: { CommandId: 'cmd-1' } };
+      });
+      vi.mocked(deregisterRunner).mockImplementation(async () => {
+        order.push('deregister');
+      });
+
+      await handle(spotEvent, stopConfig);
+
+      expect(ssmMock).toHaveReceivedCommandWith(SendCommandCommand, {
+        InstanceIds: ['i-abcd1111'],
+        DocumentName: 'AWS-RunShellScript',
+        Parameters: {
+          commands: expect.arrayContaining(['pkill -INT -x Runner.Listener || true']),
+        },
+      });
+      expect(order).toEqual(['ssm', 'deregister']);
+    });
+
+    it('still deregisters when SSM fails', async () => {
+      vi.mocked(getInstances).mockResolvedValue([instance]);
+      ssmMock.on(SendCommandCommand).rejects(new Error('boom'));
+
+      await handle(spotEvent, stopConfig);
+
+      expect(deregisterRunner).toHaveBeenCalledWith(instance, stopConfig);
+    });
+
+    it('does not send for state-change events', async () => {
+      vi.mocked(getInstances).mockResolvedValue([instance]);
+      await handle(stateChangeEvent, stopConfig);
+      expect(ssmMock).not.toHaveReceivedCommand(SendCommandCommand);
+      expect(deregisterRunner).toHaveBeenCalled();
+    });
   });
 });

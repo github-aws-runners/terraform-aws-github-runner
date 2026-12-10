@@ -81,6 +81,7 @@ const baseConfig: Config = {
   tagFilters: { 'ghr:environment': 'test' },
   prefix: 'runners',
   enableRunnerDeregistration: true,
+  stopRunnerOnSpotInterruption: false,
   ghesApiUrl: '',
 };
 

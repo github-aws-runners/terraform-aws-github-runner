@@ -389,6 +389,20 @@ This feature is in early stage and therefore disabled by default. To enable the 
 
 The termination watcher is currently watching for spot terminations. The module only takes events into account for instances tagged with `ghr:environment` by default, when the module is deployed as part of one of the main modules (root or multi-runner). The module can also be deployed stand-alone, in this case, the tag filter needs to be tuned.
 
+#### Stopping the runner on a spot interruption
+
+When a spot interruption notice arrives while a job is running, deregistering the runner fails with `422 Runner is busy`, the deregistration is retried after 5 minutes, and by then the instance is gone: the job hangs for several minutes and ends with "lost communication". Sending `SIGINT` to `Runner.Listener` makes the runner cancel the job and report it to GitHub within seconds.
+
+Set `instance_termination_watcher.stop_runner_on_spot_interruption = true` (default `false`; multi-runner v2 config: `instance_termination_watcher.features.stop_runner_on_spot_interruption.enabled`) to let the notification Lambda send an SSM Run Command to the interrupted instance before it tries to deregister the runner. On Linux the command (`AWS-RunShellScript`) writes the flag file `/run/github-runner-spot-interruption` and runs `pkill -INT -x Runner.Listener` once; it exits 0 when no listener is running. The command is fire and forget: the Lambda logs the command id, and an SSM error is logged as a warning and never fails the handler. The existing deregistration and SQS retry stay in place and succeed once the runner is idle.
+
+Requirements and limits:
+
+- The runner instances must be managed by SSM (SSM agent running and the instance profile allowing Systems Manager). Set `enable_ssm_on_runners = true`; its default is not changed by this setting. Instances that are not SSM managed are skipped with a warning in the logs.
+- IAM: the notification Lambda role gets `ssm:SendCommand` on the documents `AWS-RunShellScript` and `AWS-RunPowerShellScript` and on EC2 instances whose tags match the watcher tag filters (by default `ghr:environment` equal to the prefix), using the `ssm:resourceTag/<key>` condition key.
+- Windows instances (detected from the EC2 `Platform` field) get `AWS-RunPowerShellScript`, which writes a flag file and stops the `Runner.Listener` process. This is a process stop, not a graceful signal, so treat Windows as best effort.
+- Only the spot interruption warning triggers the command, not the generic instance state-change event.
+- The flag file is informational for images or hooks that want to react; no change to runner images is needed.
+
 ### Termination notification
 
 The watcher is listening for spot termination warnings and creates a log message and optionally a metric. The watcher is disabled by default. The feature is enabled once the watcher is enabled. It can be disabled explicitly by setting `instance_termination_watcher.features.enable_spot_termination_handler = false`.

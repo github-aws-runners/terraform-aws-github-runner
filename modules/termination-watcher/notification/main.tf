@@ -7,7 +7,7 @@ locals {
     environment_variables = merge({
       ENABLE_METRICS_SPOT_WARNING = var.config.metrics != null ? var.config.metrics.enable && var.config.metrics.metric.enable_spot_termination_warning : false
       TAG_FILTERS                 = jsonencode(var.config.tag_filters)
-    }, var.config._deregistration_env_vars, var.config.environment_variables)
+    }, var.config._deregistration_env_vars, try(var.config._stop_runner_env_vars, {}), var.config.environment_variables)
   })
 }
 
@@ -96,4 +96,15 @@ resource "aws_iam_role_policy" "ssm_policy" {
   role = module.termination_warning_watcher.lambda.role.name
 
   policy = var.config._ssm_policy_json
+}
+
+# Allows the notification Lambda to stop the runner on a spot interruption notice via SSM Run Command.
+# The runner instances must be SSM managed (see `enable_ssm_on_runners`).
+resource "aws_iam_role_policy" "stop_runner_ssm" {
+  count = try(var.config._stop_runner_on_interruption, false) ? 1 : 0
+
+  name = "stop-runner-ssm-policy"
+  role = module.termination_warning_watcher.lambda.role.name
+
+  policy = var.config._stop_runner_policy_json
 }

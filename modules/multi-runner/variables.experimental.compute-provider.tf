@@ -43,6 +43,7 @@ variable "global_config_compute_provider" {
       aws.ec2.ami.housekeeper.schedule.expression: "Schedule expression for AMI cleanup."
       aws.ec2.instance_termination_watcher.enabled: "Whether the instance termination watcher is enabled."
       aws.ec2.instance_termination_watcher.features.runner_deregistration.enabled: "Whether terminated runners are deregistered."
+      aws.ec2.instance_termination_watcher.features.stop_runner_on_spot_interruption.enabled: "Whether a spot interruption notice stops the runner on the instance via SSM Run Command so the running job is cancelled and reported. Requires SSM enabled runners."
       aws.ec2.instance_termination_watcher.features.spot_termination_handler.enabled: "Whether spot termination events trigger runner handling."
       aws.ec2.instance_termination_watcher.features.spot_termination_notification_watcher.enabled: "Whether spot termination notification monitoring is enabled."
       aws.ec2.instance_termination_watcher.environment_variables: "Environment variables passed to the termination watcher."
@@ -143,6 +144,9 @@ variable "global_config_compute_provider" {
           features = optional(object({
             runner_deregistration = optional(object({
               enabled = optional(bool, true)
+            }), {})
+            stop_runner_on_spot_interruption = optional(object({
+              enabled = optional(bool, false)
             }), {})
             spot_termination_handler = optional(object({
               enabled = optional(bool, true)

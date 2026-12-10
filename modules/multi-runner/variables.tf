@@ -1181,6 +1181,7 @@ variable "instance_termination_watcher" {
     `enable_runner_deregistration`: Enable or disable deregistering the runner from GitHub when its EC2 instance is terminated.
     `environment_variables`: Additional environment variables to merge into the Lambda configuration.
     `memory_size`: Memory size limit in MB of the lambda.
+    `stop_runner_on_spot_interruption`: Send an SSM Run Command to the interrupted instance that writes `/run/github-runner-spot-interruption` and sends SIGINT to `Runner.Listener`, so a running job is cancelled and reported to GitHub within seconds instead of ending as "lost communication". Runs before the deregistration attempt. Requires `enable_ssm_on_runners = true` (or equivalent SSM agent and instance profile permissions). Default `false`.
     `s3_key`: S3 key for syncer lambda function. Required if using S3 bucket to specify lambdas.
     `s3_object_version`: S3 object version for syncer lambda function. Useful if S3 versioning is enabled on source bucket.
     `timeout`: Time out of the lambda in seconds.
@@ -1193,13 +1194,14 @@ variable "instance_termination_watcher" {
       enable_spot_termination_handler              = optional(bool, true)
       enable_spot_termination_notification_watcher = optional(bool, true)
     }), {})
-    enable_runner_deregistration = optional(bool, true)
-    environment_variables        = optional(map(string), {})
-    memory_size                  = optional(number, null)
-    s3_key                       = optional(string, null)
-    s3_object_version            = optional(string, null)
-    timeout                      = optional(number, null)
-    zip                          = optional(string, null)
+    enable_runner_deregistration     = optional(bool, true)
+    environment_variables            = optional(map(string), {})
+    memory_size                      = optional(number, null)
+    s3_key                           = optional(string, null)
+    s3_object_version                = optional(string, null)
+    stop_runner_on_spot_interruption = optional(bool, false)
+    timeout                          = optional(number, null)
+    zip                              = optional(string, null)
   })
   default = {}
 }
