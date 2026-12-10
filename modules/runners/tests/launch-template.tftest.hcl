@@ -239,3 +239,34 @@ run "registration_persistent_prefix" {
     error_message = "Cleanup's authoritative prefix must match the registration path and cannot be overridden by user tags."
   }
 }
+
+run "runner_stop_on_spot_interruption_is_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition     = aws_ssm_parameter.runner_stop_on_spot_interruption.value == "false"
+    error_message = "The stop_on_spot_interruption parameter must default to false."
+  }
+}
+
+run "runner_stop_on_spot_interruption_renders_watcher" {
+  command = plan
+
+  variables {
+    enable_runner_stop_on_spot_interruption = true
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.runner_stop_on_spot_interruption.value == "true"
+    error_message = "The stop_on_spot_interruption parameter must be true when the feature is enabled."
+  }
+
+  assert {
+    condition = (
+      strcontains(local.user_data, "/latest/meta-data/spot/instance-action")
+      && strcontains(local.user_data, "-w '%%{http_code}'")
+      && strcontains(local.user_data, "pgrep -x Runner.Listener")
+    )
+    error_message = "The rendered start script must contain the spot interruption watcher with the curl format string unescaped."
+  }
+}

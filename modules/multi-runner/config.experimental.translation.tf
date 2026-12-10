@@ -527,10 +527,11 @@ locals {
                 arn = v.runner_config.ami.kms_key_arn
               }
             }
-            block_device_mappings           = v.runner_config.block_device_mappings
-            create_service_linked_role_spot = v.runner_config.create_service_linked_role_spot
-            credit_specification            = v.runner_config.credit_specification
-            ebs_optimized                   = v.runner_config.ebs_optimized
+            block_device_mappings                    = v.runner_config.block_device_mappings
+            create_service_linked_role_spot          = v.runner_config.create_service_linked_role_spot
+            runner_stop_on_spot_interruption_enabled = v.runner_config.enable_runner_stop_on_spot_interruption
+            credit_specification                     = v.runner_config.credit_specification
+            ebs_optimized                            = v.runner_config.ebs_optimized
             cloudwatch_agent = {
               enabled = v.runner_config.enable_cloudwatch_agent
               config  = v.runner_config.cloudwatch_config

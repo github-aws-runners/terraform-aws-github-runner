@@ -556,6 +556,12 @@ variable "enable_cloudwatch_agent" {
   default     = true
 }
 
+variable "enable_runner_stop_on_spot_interruption" {
+  description = "Linux only. Installs a watcher on the runner instances that polls the IMDSv2 spot `instance-action` endpoint and, on the two minute spot interruption notice, sends SIGINT to the runner so the running job is cancelled and reported to GitHub before the instance is reclaimed, instead of ending as `lost communication`. A runner that has not started yet when the notice arrives is not registered. Requires systemd on the runner image."
+  type        = bool
+  default     = false
+}
+
 variable "cloudwatch_config" {
   description = "(optional) Replaces the module's default cloudwatch log config. See https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html for details."
   type        = string

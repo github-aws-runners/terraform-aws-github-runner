@@ -88,6 +88,78 @@ tag_instance_with_runner_id() {
   fi
 }
 
+# Written by the spot interruption watcher when EC2 announces a spot interruption.
+spot_interruption_flag="/run/github-runner-spot-interruption"
+spot_interruption_watcher="/usr/local/sbin/github-runner-spot-interruption-watcher"
+spot_interruption_unit="github-runner-spot-interruption-watcher"
+
+# Starts a transient systemd service that polls the IMDSv2 spot instance-action
+# endpoint. On the interruption notice it writes the flag file and sends SIGINT
+# to Runner.Listener, so the runner cancels the running job and reports it to
+# GitHub inside the two minute warning instead of losing communication.
+start_spot_interruption_watcher() {
+  if ! command -v systemd-run > /dev/null 2>&1; then
+    echo "systemd-run not found, spot interruption watcher not started"
+    return 0
+  fi
+  if systemctl is-active --quiet "$spot_interruption_unit"; then
+    echo "Spot interruption watcher already running"
+    return 0
+  fi
+
+  cat > "$spot_interruption_watcher" <<'WATCHER'
+#!/bin/bash
+set -u
+flag="$1"
+imds="http://169.254.169.254"
+interrupted=false
+signalled=" "
+if [ -e "$flag" ]; then
+  interrupted=true
+fi
+while true; do
+  token=$(curl -s -f -m 2 -X PUT "$imds/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || true)
+  status=$(curl -s -m 2 -o /dev/null -w '%%{http_code}' -H "X-aws-ec2-metadata-token: $token" "$imds/latest/meta-data/spot/instance-action" || true)
+  if [ "$status" = "200" ] && [ "$interrupted" = false ]; then
+    echo "Spot interruption notice received, stopping the runner"
+    touch "$flag"
+    interrupted=true
+  fi
+  if [ "$interrupted" = true ]; then
+    # Signal every listener once; a second SIGINT could skip reporting the job.
+    for pid in $(pgrep -x Runner.Listener); do
+      case "$signalled" in *" $pid "*) continue ;; esac
+      echo "Sending SIGINT to Runner.Listener (pid $pid)"
+      kill -INT "$pid" && signalled="$signalled$pid "
+    done
+  fi
+  sleep 5
+done
+WATCHER
+  chmod 0755 "$spot_interruption_watcher"
+
+  echo "Starting spot interruption watcher"
+  systemd-run --unit="$spot_interruption_unit" \
+    --description="Stop the GitHub runner on an EC2 spot interruption notice" \
+    --property=Restart=always \
+    --property=RestartSec=5 \
+    "$spot_interruption_watcher" "$spot_interruption_flag" \
+    || echo "Failed to start spot interruption watcher"
+}
+
+# After a spot interruption, gives the cancelled job a bounded time to report
+# its result to GitHub before the instance is terminated.
+wait_for_spot_interrupted_job() {
+  local i
+  [ -e "$spot_interruption_flag" ] || return 0
+  echo "Spot interruption flag set, waiting for Runner.Worker to exit"
+  for ((i = 0; i < 60; i++)); do
+    pgrep -x Runner.Worker > /dev/null || return 0
+    sleep 1
+  done
+  echo "Runner.Worker still running after 60 seconds"
+}
+
 cleanup() {
   local exit_code="$1"
   local error_location="$2"
@@ -97,6 +169,7 @@ cleanup() {
     echo "ERROR: runner-start-failed with exit code $exit_code occurred on $error_location"
     create_xray_error_segment "$SEGMENT" "runner-start-failed with exit code $exit_code occurred on $error_location - $error_lineno"
   fi
+  wait_for_spot_interrupted_job
   # allows to flush the cloud watch logs and traces
   sleep 10
   if [ "$agent_mode" = "ephemeral" ] || [ "$exit_code" -ne 0 ]; then
@@ -180,6 +253,13 @@ echo "Retrieved /$ssm_config_path/enable_jit_config parameter - ($enable_jit_con
 token_path=$(echo "$parameters" | jq --arg ssm_config_path "$ssm_config_path" -r '.[] | select(.Name == "'$ssm_config_path'/token_path") | .Value')
 echo "Retrieved /$ssm_config_path/token_path parameter - ($token_path)"
 
+stop_on_spot_interruption=$(echo "$parameters" | jq --arg ssm_config_path "$ssm_config_path" -r '.[] | select(.Name == "'$ssm_config_path'/stop_on_spot_interruption") | .Value')
+echo "Retrieved /$ssm_config_path/stop_on_spot_interruption parameter - ($stop_on_spot_interruption)"
+
+if [[ "$stop_on_spot_interruption" == "true" ]]; then
+  start_spot_interruption_watcher
+fi
+
 if [[ "$xray_trace_id" != "" ]]; then
   # run xray service
   curl https://s3.us-east-2.amazonaws.com/aws-xray-assets.us-east-2/xray-daemon/aws-xray-daemon-linux-3.x.zip -o aws-xray-daemon-linux-3.x.zip
@@ -241,6 +321,11 @@ tee /opt/actions-runner/.setup_info <<EOL
   }
 ]
 EOL
+
+if [[ -e "$spot_interruption_flag" ]]; then
+  echo "Spot interruption notice received before the runner started, not registering or starting the runner"
+  exit 0
+fi
 
 ## Start the runner
 echo "Starting runner after $(awk '{print int($1/3600)":"int(($1%3600)/60)":"int($1%60)}' /proc/uptime)"
