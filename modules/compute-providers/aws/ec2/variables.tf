@@ -71,6 +71,7 @@ variable "config" {
     - `user_data.debug_logging_enabled`: Enables verbose user-data tracing, which can expose secrets.
     - `ssm_enabled`: Includes Session Manager permissions in the provider's runner policy group.
     - `create_service_linked_role_spot`: Allows scale-up to create the EC2 Spot service-linked role.
+    - `runner_stop_on_spot_interruption_enabled`: Linux only. Stops the runner on the EC2 spot interruption notice so the running job fails fast instead of losing communication. Requires systemd on the runner image.
     - `cloudwatch_agent.enabled`: Enables CloudWatch agent configuration for runner instances.
     - `cloudwatch_agent.config`: Optional complete CloudWatch agent configuration.
     - `managed_security_group_enabled`: Creates and attaches the provider-managed security group.
@@ -180,8 +181,9 @@ variable "config" {
       post_install          = optional(string, "")
       debug_logging_enabled = optional(bool, false)
     }), {})
-    ssm_enabled                     = optional(bool, false)
-    create_service_linked_role_spot = optional(bool, false)
+    ssm_enabled                              = optional(bool, false)
+    create_service_linked_role_spot          = optional(bool, false)
+    runner_stop_on_spot_interruption_enabled = optional(bool, false)
     cloudwatch_agent = optional(object({
       enabled = optional(bool, true)
       config  = optional(string, null)

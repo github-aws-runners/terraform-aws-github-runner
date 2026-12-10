@@ -260,6 +260,7 @@ module "runners" {
   logging_kms_key_id                                             = var.logging_kms_key_id
   log_class                                                      = var.log_class
   enable_cloudwatch_agent                                        = var.enable_cloudwatch_agent
+  enable_runner_stop_on_spot_interruption                        = var.enable_runner_stop_on_spot_interruption
   cloudwatch_config                                              = var.cloudwatch_config
   runner_log_files                                               = var.runner_log_files
   runner_group_name                                              = var.runner_group_name

@@ -210,6 +210,7 @@ run "v1_stable_inputs_translate_into_effective_base" {
       && local.resolved_config.multi_runner_config["stable"].orchestration_provider.webhook.runner.maximum_count == 2
       && toset(local.resolved_config.multi_runner_config["stable"].compute_provider.aws.ec2.instance_types) == toset(["m5.large"])
       && toset(local.effective_config.multi_runner_config["stable"].runner.labels) == toset(["linux", "self-hosted", "x64"])
+      && !local.effective_config.multi_runner_config["stable"].compute_provider.aws.ec2.runner_stop_on_spot_interruption_enabled
     )
     error_message = "Stable v1 inputs must translate into the effective experimental base without leaking v2 globals."
   }
@@ -222,6 +223,68 @@ run "v1_stable_inputs_translate_into_effective_base" {
       && length(output.runners_map_v2) == 0
     )
     error_message = "Stable v1 configurations must route through module.runners and not the experimental runner-config module."
+  }
+}
+
+run "v1_runner_stop_on_spot_interruption_translates_to_ec2_config" {
+  command = plan
+
+  variables {
+    vpc_id     = "vpc-stable"
+    subnet_ids = ["subnet-stable"]
+
+    github_app = {
+      key_base64_ssm = {
+        arn  = "arn:aws:ssm:eu-west-1:123456789012:parameter/tests/github-app/key"
+        name = "/tests/github-app/key"
+      }
+      id_ssm = {
+        arn  = "arn:aws:ssm:eu-west-1:123456789012:parameter/tests/github-app/id"
+        name = "/tests/github-app/id"
+      }
+      webhook_secret_ssm = {
+        arn  = "arn:aws:ssm:eu-west-1:123456789012:parameter/tests/github-app/webhook-secret"
+        name = "/tests/github-app/webhook-secret"
+      }
+    }
+
+    lambda_s3_bucket      = "test-lambda-artifacts"
+    runners_lambda_zip    = "README.md"
+    runners_lambda_s3_key = "runners.zip"
+    webhook_lambda_s3_key = "webhook.zip"
+    syncer_lambda_s3_key  = "runner-binaries-syncer.zip"
+
+    tags = {
+      source = "v1"
+    }
+
+    global_config = {
+      tags = {
+        source = "v2-must-not-leak"
+      }
+    }
+
+    multi_runner_config = {
+      stable = {
+        runner_config = {
+          runner_os             = "linux"
+          runner_architecture   = "x64"
+          instance_types        = ["m5.large"]
+          runners_maximum_count = 2
+          runner_group_name     = "v1-lane"
+
+          enable_runner_stop_on_spot_interruption = true
+        }
+        matcherConfig = {
+          labelMatchers = [["self-hosted", "linux", "x64"]]
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = local.effective_config.multi_runner_config["stable"].compute_provider.aws.ec2.runner_stop_on_spot_interruption_enabled
+    error_message = "enable_runner_stop_on_spot_interruption must translate into compute_provider.aws.ec2.runner_stop_on_spot_interruption_enabled."
   }
 }
 

@@ -42,13 +42,14 @@ Furthermore, to accommodate larger JIT configurations or other stored values, th
 
 Available configuration parameters:
 
-| Parameter name           | Description                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------- |
-| `agent_mode`             | Indicates if the agent is running in ephemeral mode or not.                                       |
-| `disable_default_labels` | Indicates if the default labels for the runners (os, architecture and `self-hosted`) are disabled |
-| `enable_cloudwatch`      | Configuration for the cloudwatch agent to stream logging.                                         |
-| `run_as`                 | The user used for running the GitHub action runner agent.                                         |
-| `token_path`             | The path where tokens are stored.                                                                 |
+| Parameter name              | Description                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------- |
+| `agent_mode`                | Indicates if the agent is running in ephemeral mode or not.                                       |
+| `disable_default_labels`    | Indicates if the default labels for the runners (os, architecture and `self-hosted`) are disabled |
+| `enable_cloudwatch`         | Configuration for the cloudwatch agent to stream logging.                                         |
+| `run_as`                    | The user used for running the GitHub action runner agent.                                         |
+| `stop_on_spot_interruption` | Indicates if the runner is stopped on the EC2 spot interruption notice.                           |
+| `token_path`                | The path where tokens are stored.                                                                 |
 
 ### Note regarding GitHub App secrets provisioning in SSM
 
@@ -395,6 +396,14 @@ The watcher is listening for spot termination warnings and creates a log message
 
 - Logs: The module will log all termination notifications. For each warning it will look up instance details and log the environment, instance type and time the instance is running, as well as some other details.
 - Metrics: Metrics are disabled by default, in order to avoid costs. Once enabled a metric will be created for each warning with at least dimensions for the environment and instance type. The metric name space can be configured via the variables. The metric name used is `SpotInterruptionWarning`.
+
+### Stop the runner on a spot interruption
+
+When a spot instance receives the two minute interruption notice while a job is running, GitHub refuses to deregister the busy runner (HTTP 422), so the job keeps running until the instance disappears and is then reported as `lost communication` several minutes later. Set `enable_runner_stop_on_spot_interruption = true` (multi-runner: `runner_config.enable_runner_stop_on_spot_interruption`, v2: `compute_provider.aws.ec2.runner_stop_on_spot_interruption_enabled`) to stop the runner on the instance itself instead.
+
+When enabled, the start script launches a small transient systemd service that polls the IMDSv2 endpoint `latest/meta-data/spot/instance-action` every 5 seconds. Once the notice is present it writes the flag file `/run/github-runner-spot-interruption` and sends `SIGINT` to `Runner.Listener`. The runner cancels the running job and reports it to GitHub within the warning window, so the job fails fast and can be retried. If the notice arrives before the runner is started, the start script does not register or start the runner. The watcher is independent from the termination watcher Lambda and works for ephemeral and persistent runners.
+
+Limitations: Linux runners only (Windows and macOS are not covered), the runner image needs systemd, `curl` and `pgrep`, and the instance metadata endpoint must be reachable from the host. The feature is disabled by default.
 
 ### Termination handler
 

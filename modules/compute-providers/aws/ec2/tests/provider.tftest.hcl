@@ -694,3 +694,17 @@ run "requires_distribution_object_when_sync_is_enabled" {
 
   expect_failures = [terraform_data.validate_config]
 }
+
+run "runner_stop_on_spot_interruption_is_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition     = aws_ssm_parameter.runner_stop_on_spot_interruption.value == "false"
+    error_message = "The stop_on_spot_interruption parameter must default to false."
+  }
+
+  assert {
+    condition     = strcontains(local.user_data, "-w '%%{http_code}'")
+    error_message = "The rendered start script must contain the spot interruption watcher with the curl format string unescaped."
+  }
+}

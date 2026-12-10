@@ -33,6 +33,13 @@ resource "aws_ssm_parameter" "runner_enable_cloudwatch" {
   tags  = local.tags
 }
 
+resource "aws_ssm_parameter" "runner_stop_on_spot_interruption" {
+  name  = "${var.ssm_paths.root}/${var.ssm_paths.config}/stop_on_spot_interruption"
+  type  = "String"
+  value = var.enable_runner_stop_on_spot_interruption
+  tags  = local.tags
+}
+
 resource "aws_ssm_parameter" "token_path" {
   name  = "${var.ssm_paths.root}/${var.ssm_paths.config}/token_path"
   type  = "String"

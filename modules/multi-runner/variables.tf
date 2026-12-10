@@ -161,6 +161,7 @@ variable "multi_runner_config" {
       enable_jit_config                                              = optional(bool, null)
       enable_runner_detailed_monitoring                              = optional(bool, false)
       enable_cloudwatch_agent                                        = optional(bool, true)
+      enable_runner_stop_on_spot_interruption                        = optional(bool, false)
       cloudwatch_config                                              = optional(string, null)
       userdata_pre_install                                           = optional(string, "")
       userdata_post_install                                          = optional(string, "")
@@ -541,9 +542,10 @@ variable "multi_runner_config" {
             volume_size                = number
             volume_type                = optional(string, "gp3")
           })), [{ volume_size = 30 }])
-          create_service_linked_role_spot = optional(bool, false)
-          credit_specification            = optional(string, null)
-          ebs_optimized                   = optional(bool, false)
+          create_service_linked_role_spot          = optional(bool, false)
+          runner_stop_on_spot_interruption_enabled = optional(bool, false)
+          credit_specification                     = optional(string, null)
+          ebs_optimized                            = optional(bool, false)
           cloudwatch_agent = optional(object({
             enabled = optional(bool, true)
             config  = optional(string, null)
@@ -714,6 +716,7 @@ variable "multi_runner_config" {
         enable_jit_config: "Overwrite the default behavior for JIT configuration. By default JIT configuration is enabled for ephemeral runners and disabled for non-ephemeral runners. In case of GHES check first if the JIT config API is available. In case you are upgrading from 3.x to 4.x you can set `enable_jit_config` to `false` to avoid a breaking change when having your own AMI."
         enable_runner_detailed_monitoring: "Should detailed monitoring be enabled for the runner. Set this to true if you want to use detailed monitoring. See https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-cloudwatch-new.html for details."
         enable_cloudwatch_agent: "Enabling the cloudwatch agent on the ec2 runner instances, the runner contains default config. Configuration can be overridden via `cloudwatch_config`."
+        enable_runner_stop_on_spot_interruption: "Linux only. On the EC2 spot interruption notice, stops the runner so the running job is cancelled and reported to GitHub instead of ending as `lost communication`. Requires systemd on the runner image."
         cloudwatch_config: "(optional) Replaces the module default cloudwatch log config. See https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html for details."
         userdata_pre_install: "Script to be ran before the GitHub Actions runner is installed on the EC2 instances"
         userdata_post_install: "Script to be ran after the GitHub Actions runner is installed on the EC2 instances"

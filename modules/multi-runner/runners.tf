@@ -93,6 +93,7 @@ module "runners" {
   logging_kms_key_id                                             = each.value.observability.logs.kms_key_id
   log_class                                                      = each.value.observability.logs.class
   enable_cloudwatch_agent                                        = each.value.compute_provider.aws.ec2.cloudwatch_agent.enabled
+  enable_runner_stop_on_spot_interruption                        = each.value.compute_provider.aws.ec2.runner_stop_on_spot_interruption_enabled
   cloudwatch_config                                              = each.value.compute_provider.aws.ec2.cloudwatch_agent.config
   runner_log_files                                               = each.value.compute_provider.aws.ec2.log_files
   runner_group_name                                              = each.value.runner.group_name
