@@ -1,5 +1,17 @@
 # Changelog
 
+## [8.2.0](https://github.com/github-aws-runners/terraform-aws-github-runner/compare/v8.1.2...v8.2.0) (2026-12-10)
+
+
+### Features
+
+* **runners:** enable Nitro Sandboxes on EC2 runner instances ([#5615](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5615)) ([f79da39](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/f79da39848335fb7b7688752b77e096fcba5c664))
+
+
+### Bug Fixes
+
+* **lambda:** bump cross-spawn from 7.0.6 to 7.1.2 in /lambdas ([#5619](https://github.com/github-aws-runners/terraform-aws-github-runner/issues/5619)) ([6a2e346](https://github.com/github-aws-runners/terraform-aws-github-runner/commit/6a2e34622469283c81e75f0f9ac96e2475e068fa))
+
 ## [8.1.2](https://github.com/github-aws-runners/terraform-aws-github-runner/compare/v8.1.1...v8.1.2) (2026-12-07)
 
 
