@@ -160,6 +160,7 @@ variable "multi_runner_config" {
       userdata_content                                               = optional(string, null)
       enable_jit_config                                              = optional(bool, null)
       enable_runner_detailed_monitoring                              = optional(bool, false)
+      enable_runner_nitro_enclaves                                   = optional(bool, false)
       enable_cloudwatch_agent                                        = optional(bool, true)
       cloudwatch_config                                              = optional(string, null)
       userdata_pre_install                                           = optional(string, "")
@@ -552,6 +553,7 @@ variable "multi_runner_config" {
             enabled = optional(bool, null)
           }), {})
           detailed_monitoring_enabled = optional(bool, false)
+          nitro_enclaves_enabled      = optional(bool, false)
           ssm_enabled                 = optional(bool, false)
           user_data = optional(object({
             enabled               = optional(bool, true)
@@ -713,6 +715,7 @@ variable "multi_runner_config" {
         userdata_template: "Alternative user-data template, replacing the default template. By providing your own user_data you have to take care of installing all required software, including the action runner. Variables userdata_pre/post_install are ignored."
         enable_jit_config: "Overwrite the default behavior for JIT configuration. By default JIT configuration is enabled for ephemeral runners and disabled for non-ephemeral runners. In case of GHES check first if the JIT config API is available. In case you are upgrading from 3.x to 4.x you can set `enable_jit_config` to `false` to avoid a breaking change when having your own AMI."
         enable_runner_detailed_monitoring: "Should detailed monitoring be enabled for the runner. Set this to true if you want to use detailed monitoring. See https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-cloudwatch-new.html for details."
+        enable_runner_nitro_enclaves: "Enable Nitro Enclaves at launch on EC2 runners, as required for AWS Nitro Sandboxes."
         enable_cloudwatch_agent: "Enabling the cloudwatch agent on the ec2 runner instances, the runner contains default config. Configuration can be overridden via `cloudwatch_config`."
         cloudwatch_config: "(optional) Replaces the module default cloudwatch log config. See https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html for details."
         userdata_pre_install: "Script to be ran before the GitHub Actions runner is installed on the EC2 instances"

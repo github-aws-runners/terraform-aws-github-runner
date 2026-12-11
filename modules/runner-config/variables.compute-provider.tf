@@ -67,6 +67,7 @@ variable "compute_provider" {
     - `aws.ec2.key_name`: Optional EC2 key-pair name added to the launch template.
     - `aws.ec2.additional_security_group_ids`: Existing security groups attached in addition to the managed security group.
     - `aws.ec2.detailed_monitoring_enabled`: Enables detailed EC2 monitoring for runner instances.
+    - `aws.ec2.nitro_enclaves_enabled`: Enables Nitro Enclaves at launch on EC2 runners, as required for AWS Nitro Sandboxes.
     - `aws.ec2.egress_rules`: Egress rules created on the managed runner security group.
     - `aws.ec2.egress_rules[].cidr_blocks`: IPv4 CIDR destinations.
     - `aws.ec2.egress_rules[].ipv6_cidr_blocks`: IPv6 CIDR destinations.
@@ -183,6 +184,7 @@ variable "compute_provider" {
         key_name                      = optional(string, null)
         additional_security_group_ids = optional(list(string), [])
         detailed_monitoring_enabled   = optional(bool, false)
+        nitro_enclaves_enabled        = optional(bool, false)
         egress_rules = optional(list(object({
           cidr_blocks      = list(string)
           ipv6_cidr_blocks = list(string)

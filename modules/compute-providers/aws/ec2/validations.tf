@@ -27,6 +27,11 @@ resource "terraform_data" "validate_config" {
     }
 
     precondition {
+      condition     = !var.config.nitro_enclaves_enabled || try(var.config.cpu_options.nested_virtualization != "enabled", true)
+      error_message = "Nitro Enclaves and nested virtualization cannot both be enabled on a runner instance."
+    }
+
+    precondition {
       condition     = !var.config.binaries_syncer.enabled || var.config.binaries_syncer.s3 != null
       error_message = "compute_provider.aws.ec2.binaries_syncer.s3 must be set when compute_provider.aws.ec2.binaries_syncer.enabled is true."
     }
