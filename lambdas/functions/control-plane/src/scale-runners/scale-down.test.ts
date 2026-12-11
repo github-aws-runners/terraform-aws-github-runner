@@ -8,7 +8,13 @@ import { controlPlaneProviderRegistry } from '../control-plane-providers';
 import * as ghAuth from '../github/auth';
 import * as scaleDownConfig from './scale-down-config';
 import { githubCache } from './cache';
-import { newestFirstStrategy, oldestFirstStrategy, scaleDown } from './scale-down';
+import {
+  RUNNER_LISTING_MAX_AGE_MS,
+  TERMINATION_LISTING_MAX_AGE_MS,
+  newestFirstStrategy,
+  oldestFirstStrategy,
+  scaleDown,
+} from './scale-down';
 import type { RunnerInfo, RunnerType, ScaleDownComputeProvider } from './types';
 
 const scaleLogs = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }));
@@ -203,10 +209,21 @@ describe('Scale down runners', () => {
     process.env.COMPUTE_PROVIDER_TYPE = defaultComputeProvider;
 
     vi.clearAllMocks();
+    // clearAllMocks keeps queued once-values; drop the ones a previous test
+    // did not consume, so they cannot leak into the next test.
+    for (const mock of [
+      mockOctokit.actions.listSelfHostedRunnersForRepo,
+      mockOctokit.actions.listSelfHostedRunnersForOrg,
+      mockOctokit.actions.getSelfHostedRunnerForRepo,
+      mockOctokit.actions.getSelfHostedRunnerForOrg,
+    ]) {
+      mock.mockReset();
+    }
     mockOctokit.actions.listSelfHostedRunnersForRepo.mockResolvedValue({ data: { runners: [] }, headers: {} });
     mockOctokit.actions.listSelfHostedRunnersForOrg.mockResolvedValue({ data: { runners: [] }, headers: {} });
     githubCache.clients.clear();
     githubCache.runners.clear();
+    githubCache.runnerStates.clear();
 
     mockedResolveCapability.mockReturnValue(() => mockComputeProvider);
     mockBootTimeExceeded.mockImplementation((runner) => {
@@ -228,6 +245,8 @@ describe('Scale down runners', () => {
       },
     }));
 
+    // Drop queued once-values a previous test did not consume.
+    mockOctokit.paginate.mockReset();
     mockOctokit.paginate.mockResolvedValue([]);
     mockOctokit.actions.deleteSelfHostedRunnerFromRepo.mockImplementation((repo) => {
       if (String(repo.runner_id).includes('busy')) {
@@ -305,7 +324,7 @@ describe('Scale down runners', () => {
       delete runner.githubRunnerId;
       runner.orphan = orphan;
       const registered = { id: 42, name: `custom-${runner.id}`, busy: true, status: 'online' };
-      mockOctokit.paginate.mockResolvedValueOnce([]).mockResolvedValue([registered]);
+      mockOctokit.paginate.mockResolvedValue([registered]);
       mockOctokit.actions.getSelfHostedRunnerForOrg.mockResolvedValue({ data: registered });
       mockListRunners
         .mockResolvedValueOnce(orphan ? [runner] : [])
@@ -318,15 +337,12 @@ describe('Scale down runners', () => {
     },
   );
 
-  it('rechecks name-matched orphans and terminates an offline busy registration', async () => {
+  it('terminates a name-matched orphan whose listed registration is offline and busy', async () => {
     const runner = createRunnerTestData('offline-orphan', 'Org', 60, true, true, false);
     runner.orphan = true;
     runner.githubRunnerName = runner.id;
     delete runner.githubRunnerId;
-    mockOctokit.paginate.mockResolvedValue([{ id: 42, name: runner.id, busy: false, status: 'online' }]);
-    mockOctokit.actions.getSelfHostedRunnerForOrg.mockResolvedValue({
-      data: { id: 42, name: runner.id, busy: true, status: 'offline' },
-    });
+    mockOctokit.paginate.mockResolvedValue([{ id: 42, name: runner.id, busy: true, status: 'offline' }]);
     mockedResolveCapability.mockReturnValue(() => ({
       ...mockComputeProvider,
       listPage: vi.fn().mockResolvedValue({ runners: [runner] }),
@@ -334,6 +350,7 @@ describe('Scale down runners', () => {
     await scaleDown();
     expect(mockTerminateRunners).toHaveBeenCalledWith(runner.id);
     expect(mockUnmarkOrphan).not.toHaveBeenCalled();
+    expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
   });
 
   it('captures eviction strategy once when page processing crosses the schedule window', async () => {
@@ -384,7 +401,10 @@ describe('Scale down runners', () => {
     mockMarkOrphan.mockImplementation(async () => {
       orphan = true;
     });
-    mockOctokit.paginate.mockResolvedValue([{ id: 42, name: 'build-worker', busy: false, status: 'online' }]);
+    // Like GitHub, the listing stops returning the runner once it is deregistered.
+    mockOctokit.paginate.mockImplementation(async () =>
+      registered ? [{ id: 42, name: 'build-worker', busy: false, status: 'online' }] : [],
+    );
     mockOctokit.actions.getSelfHostedRunnerForOrg.mockImplementation(async () => {
       if (!registered)
         throw new RequestError('missing', 404, {
@@ -427,9 +447,20 @@ describe('Scale down runners', () => {
       runner.orphan = stage.startsWith('orphan');
       if (stage === 'orphan-absent') runner.githubRunnerId = '42';
       const registered = { id: 42, name: 'build-worker', busy: false, status: 'online' };
+      // The busy check before deregistering lists again once the listing is
+      // older than TERMINATION_LISTING_MAX_AGE_MS; that second listing uses
+      // the reserve.
+      let now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+      let listings = 0;
       mockOctokit.paginate.mockImplementation(async () => {
-        if (stage === 'identity' || stage === 'orphan-present') remaining = 9000;
-        return [registered];
+        listings++;
+        if (stage === 'identity' || stage.startsWith('orphan')) remaining = 9000;
+        if (stage === 'busy') {
+          if (listings === 1) now += TERMINATION_LISTING_MAX_AGE_MS + 1000;
+          else remaining = 9000;
+        }
+        return stage === 'orphan-absent' ? [] : [registered];
       });
       mockOctokit.actions.getSelfHostedRunnerForOrg.mockImplementation(async () => {
         if (stage === 'busy' || stage === 'orphan-absent') remaining = 9000;
@@ -451,7 +482,11 @@ describe('Scale down runners', () => {
         setGitHubRunnerId: persist,
         listPage: vi.fn().mockResolvedValue({ runners: [runner] }),
       }));
-      await scaleDown(() => remaining);
+      try {
+        await scaleDown(() => remaining);
+      } finally {
+        clock.mockRestore();
+      }
       expect(mockTerminateRunners).not.toHaveBeenCalled();
       expect(mockUnmarkOrphan).not.toHaveBeenCalled();
       expect(mockMarkOrphan).not.toHaveBeenCalled();
@@ -669,7 +704,10 @@ describe('Scale down runners', () => {
       expect(mockTerminateRunners).toHaveBeenCalledWith(second.id);
       expect(mockTerminateRunners).toHaveBeenCalledTimes(2);
       expect(mockListRunners).not.toHaveBeenCalled();
-      expect(mockOctokit.paginate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ name: first.id }));
+      expect(mockOctokit.paginate).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.not.objectContaining({ name: expect.anything() }),
+      );
     });
 
     it('shares the idle allowance across pages in one invocation', async () => {
@@ -712,7 +750,7 @@ describe('Scale down runners', () => {
     });
 
     it.each(['Org', 'Repo'] as const)(
-      'uses a known %s registration ID without listing GitHub runners',
+      'looks up and rechecks a known %s registration ID from one listing',
       async (type) => {
         const runner = createRunnerTestData('known-id', type, 60, true, false, true);
         runner.githubRunnerId = '42';
@@ -721,17 +759,251 @@ describe('Scale down runners', () => {
           type === 'Org'
             ? mockOctokit.actions.getSelfHostedRunnerForOrg
             : mockOctokit.actions.getSelfHostedRunnerForRepo;
-        get.mockResolvedValue({ data: { id: 42, name: runner.id, busy: false, status: 'online' } });
+        const listed = { id: 42, name: runner.id, busy: false, status: 'online' };
+        mockOctokit.paginate.mockResolvedValue([listed]);
+        get.mockResolvedValue({ data: listed });
         mockedResolveCapability.mockReturnValue(() => ({
           ...mockComputeProvider,
           listPage: vi.fn().mockResolvedValue({ runners: [runner] }),
         }));
         await scaleDown();
-        expect(get).toHaveBeenCalledWith(expect.objectContaining({ runner_id: 42 }));
-        expect(mockOctokit.paginate).not.toHaveBeenCalled();
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(1);
+        expect(mockOctokit.paginate).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ per_page: 100 }),
+        );
+        expect(get).not.toHaveBeenCalled();
         expect(mockTerminateRunners).toHaveBeenCalledWith(runner.id);
       },
     );
+
+    describe('batched GitHub lookups', () => {
+      const registeredRunner = (name: string, minutesLaunchedAgo: number, githubRunnerId: number) => {
+        const runner = createRunnerTestData(name, 'Org', minutesLaunchedAgo, true, false, false);
+        runner.githubRunnerId = String(githubRunnerId);
+        runner.githubRunnerName = undefined;
+        return runner;
+      };
+      const listedRunner = (runner: RunnerInfo, busy: boolean) => ({
+        id: Number(runner.githubRunnerId),
+        name: runner.id,
+        busy,
+        status: 'online',
+      });
+
+      it('lists GitHub runners once per invocation and makes no per-runner requests', async () => {
+        const busy = registeredRunner('busy', 60, 41);
+        const idle = registeredRunner('idle', 60, 42);
+        const idleOnNextPage = registeredRunner('idle-next-page', 60, 43);
+        const young = registeredRunner('young', 1, 44);
+        // The young runner is idle but under the minimum running time.
+        const listed = [
+          listedRunner(busy, true),
+          listedRunner(idle, false),
+          listedRunner(idleOnNextPage, false),
+          listedRunner(young, false),
+        ];
+        mockOctokit.paginate.mockResolvedValue(listed);
+        mockOctokit.actions.getSelfHostedRunnerForOrg.mockImplementation(async ({ runner_id }) => ({
+          data: listed.find((registered) => registered.id === runner_id),
+        }));
+        const listPage = vi
+          .fn()
+          .mockResolvedValueOnce({ runners: [busy, idle, young], nextToken: 'page-2' })
+          .mockResolvedValueOnce({ runners: [idleOnNextPage] });
+        mockedResolveCapability.mockReturnValue(() => ({ ...mockComputeProvider, listPage }));
+
+        await scaleDown();
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(1);
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+        expect(mockTerminateRunners).toHaveBeenCalledWith(idle.id);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(idleOnNextPage.id);
+        expect(mockTerminateRunners).not.toHaveBeenCalledWith(busy.id);
+        expect(mockTerminateRunners).not.toHaveBeenCalledWith(young.id);
+      });
+
+      it('lists runners again once the listing is older than the maximum age', async () => {
+        // A runner can pick up a job after the listing. Once the listing is
+        // too old, the runner is read from a new listing, so its idle window
+        // is not started from the stale idle reading.
+        process.env.SCALE_DOWN_IDLE_CONFIRMATION_SECONDS = '300';
+        const first = registeredRunner('first', 60, 41);
+        const second = registeredRunner('second', 60, 42);
+        let now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        mockOctokit.paginate
+          .mockResolvedValueOnce([listedRunner(first, false), listedRunner(second, false)])
+          .mockResolvedValueOnce([listedRunner(first, false), listedRunner(second, true)]);
+        const listPage = vi
+          .fn()
+          .mockResolvedValueOnce({ runners: [first], nextToken: 'page-2' })
+          .mockImplementationOnce(async () => {
+            now += RUNNER_LISTING_MAX_AGE_MS + 1000;
+            return { runners: [second] };
+          });
+        mockedResolveCapability.mockReturnValue(() => ({ ...mockComputeProvider, listPage }));
+
+        try {
+          await scaleDown();
+        } finally {
+          clock.mockRestore();
+        }
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(2);
+        expect(mockMarkIdle).toHaveBeenCalledWith(first.id, expect.any(String));
+        expect(mockMarkIdle).not.toHaveBeenCalledWith(second.id, expect.any(String));
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+        expect(mockTerminateRunners).not.toHaveBeenCalled();
+      });
+
+      it('retries a failed listing once the failure is older than the maximum age', async () => {
+        const first = registeredRunner('first', 60, 41);
+        const second = registeredRunner('second', 60, 42);
+        let now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        mockOctokit.paginate
+          .mockRejectedValueOnce(new Error('listing unavailable'))
+          .mockResolvedValueOnce([listedRunner(first, false), listedRunner(second, false)]);
+        mockOctokit.actions.getSelfHostedRunnerForOrg.mockImplementation(async ({ runner_id }) => ({
+          data: { id: runner_id, name: `runner-${runner_id}`, busy: false, status: 'online' },
+        }));
+        const listPage = vi
+          .fn()
+          .mockResolvedValueOnce({ runners: [first], nextToken: 'page-2' })
+          .mockImplementationOnce(async () => {
+            now += RUNNER_LISTING_MAX_AGE_MS + 1000;
+            return { runners: [second] };
+          });
+        mockedResolveCapability.mockReturnValue(() => ({ ...mockComputeProvider, listPage }));
+
+        try {
+          await scaleDown();
+        } finally {
+          clock.mockRestore();
+        }
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(2);
+        // first: per-runner lookup and recheck. second: both from the new listing.
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).toHaveBeenCalledTimes(2);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(first.id);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(second.id);
+      });
+
+      it('judges every tagged orphan from one listing', async () => {
+        const gone = registeredRunner('gone', 60, 41);
+        const online = registeredRunner('online', 60, 42);
+        const offlineBusy = registeredRunner('offline-busy', 60, 43);
+        for (const runner of [gone, online, offlineBusy]) runner.orphan = true;
+        mockOctokit.paginate.mockResolvedValue([
+          listedRunner(online, false),
+          { ...listedRunner(offlineBusy, true), status: 'offline' },
+        ]);
+        mockedResolveCapability.mockReturnValue(() => ({
+          ...mockComputeProvider,
+          listPage: vi.fn().mockResolvedValue({ runners: [gone, online, offlineBusy] }),
+        }));
+
+        await scaleDown();
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(1);
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+        expect(mockTerminateRunners).toHaveBeenCalledWith(gone.id);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(offlineBusy.id);
+        expect(mockTerminateRunners).not.toHaveBeenCalledWith(online.id);
+        expect(mockUnmarkOrphan).toHaveBeenCalledWith(online.id);
+      });
+
+      it('lists again before removing a runner once the listing is older than the termination limit', async () => {
+        // The removal reads a listing at most TERMINATION_LISTING_MAX_AGE_MS
+        // old; a runner that became busy since the first listing is kept.
+        const runner = registeredRunner('became-busy', 60, 42);
+        let now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        mockOctokit.paginate
+          .mockImplementationOnce(async () => {
+            now += TERMINATION_LISTING_MAX_AGE_MS + 1000;
+            return [listedRunner(runner, false)];
+          })
+          .mockResolvedValueOnce([listedRunner(runner, true)]);
+        mockedResolveCapability.mockReturnValue(() => ({
+          ...mockComputeProvider,
+          listPage: vi.fn().mockResolvedValue({ runners: [runner] }),
+        }));
+
+        try {
+          await scaleDown();
+        } finally {
+          clock.mockRestore();
+        }
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(2);
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+        expect(mockOctokit.actions.deleteSelfHostedRunnerFromOrg).not.toHaveBeenCalled();
+        expect(mockTerminateRunners).not.toHaveBeenCalled();
+      });
+
+      it('finds runners without a GitHub ID by name in the listing', async () => {
+        const named = createRunnerTestData('named', 'Org', 60, true, false, true);
+        delete named.githubRunnerId;
+        const other = createRunnerTestData('other', 'Org', 60, true, false, true);
+        delete other.githubRunnerId;
+        mockOctokit.paginate.mockResolvedValue([
+          { id: 42, name: named.githubRunnerName, busy: false, status: 'online' },
+          { id: 43, name: other.githubRunnerName, busy: false, status: 'online' },
+        ]);
+        mockedResolveCapability.mockReturnValue(() => ({
+          ...mockComputeProvider,
+          listPage: vi.fn().mockResolvedValue({ runners: [named, other] }),
+        }));
+
+        await scaleDown();
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(1);
+        expect(mockOctokit.paginate).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.not.objectContaining({ name: expect.anything() }),
+        );
+        expect(mockTerminateRunners).toHaveBeenCalledWith(named.id);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(other.id);
+      });
+
+      it('falls back to per-runner lookups once when the listing fails', async () => {
+        const first = registeredRunner('first', 60, 42);
+        const second = registeredRunner('second', 60, 43);
+        mockOctokit.paginate.mockRejectedValue(new Error('listing unavailable'));
+        mockOctokit.actions.getSelfHostedRunnerForOrg.mockImplementation(async ({ runner_id }) => ({
+          data: { id: runner_id, name: `runner-${runner_id}`, busy: false, status: 'online' },
+        }));
+        mockedResolveCapability.mockReturnValue(() => ({
+          ...mockComputeProvider,
+          listPage: vi.fn().mockResolvedValue({ runners: [first, second] }),
+        }));
+
+        await scaleDown();
+
+        expect(mockOctokit.paginate).toHaveBeenCalledTimes(1);
+        // One lookup and one recheck before removal, for each runner.
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).toHaveBeenCalledTimes(4);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(first.id);
+        expect(mockTerminateRunners).toHaveBeenCalledWith(second.id);
+      });
+
+      it('marks a runner missing from the listing as orphan instead of terminating it', async () => {
+        const missing = registeredRunner('missing', 60, 42);
+        mockOctokit.paginate.mockResolvedValue([]);
+        mockedResolveCapability.mockReturnValue(() => ({
+          ...mockComputeProvider,
+          listPage: vi.fn().mockResolvedValue({ runners: [missing] }),
+        }));
+
+        await scaleDown();
+
+        expect(mockMarkOrphan).toHaveBeenCalledWith(missing.id);
+        expect(mockTerminateRunners).not.toHaveBeenCalled();
+        expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+      });
+    });
 
     it('continues after one runner lookup fails on a page', async () => {
       const first = createRunnerTestData('failed-lookup', 'Org', 60, true, false, false);
@@ -955,6 +1227,8 @@ describe('Scale down runners', () => {
         const orphan = createRunnerTestData('orphan-next', type, MINIMUM_BOOT_TIME + 1, false, true, true);
         mockProviderRunners([unverified, orphan]);
         mockGitHubRunners([]);
+        // The listing fails, so the tagged orphan is read by ID.
+        mockOctokit.paginate.mockRejectedValueOnce(new Error('listing unavailable'));
         mockOctokit.actions.getSelfHostedRunnerForOrg.mockRejectedValue(new Error('GitHub unavailable'));
         mockOctokit.actions.getSelfHostedRunnerForRepo.mockRejectedValue(new Error('GitHub unavailable'));
 
@@ -1004,33 +1278,20 @@ describe('Scale down runners', () => {
         );
         const runners = [orphanRunner];
 
-        mockGitHubRunners([]);
         mockProviderRunners(runners);
 
-        if (type === 'Repo') {
-          mockOctokit.actions.getSelfHostedRunnerForRepo.mockResolvedValueOnce({
-            data: { id: 1234567890, name: orphanRunner.id, busy: true, status: 'online' },
-          });
-        } else {
-          mockOctokit.actions.getSelfHostedRunnerForOrg.mockResolvedValueOnce({
-            data: { id: 1234567890, name: orphanRunner.id, busy: true, status: 'online' },
-          });
-        }
+        mockOctokit.paginate.mockResolvedValue([
+          { id: 1234567890, name: orphanRunner.id, busy: true, status: 'online' },
+        ]);
 
         await scaleDown();
 
         expect(mockUnmarkOrphan).toHaveBeenCalledWith(orphanRunner.id);
         expect(mockTerminateRunners).not.toHaveBeenCalledWith(orphanRunner.id);
 
-        if (type === 'Repo') {
-          mockOctokit.actions.getSelfHostedRunnerForRepo.mockResolvedValueOnce({
-            data: { runnerId: 1234567890, name: orphanRunner.id, busy: true, status: 'offline' },
-          });
-        } else {
-          mockOctokit.actions.getSelfHostedRunnerForOrg.mockResolvedValueOnce({
-            data: { runnerId: 1234567890, name: orphanRunner.id, busy: true, status: 'offline' },
-          });
-        }
+        mockOctokit.paginate.mockResolvedValue([
+          { id: 1234567890, name: orphanRunner.id, busy: true, status: 'offline' },
+        ]);
 
         await scaleDown();
 
@@ -1063,6 +1324,8 @@ describe('Scale down runners', () => {
             : mockOctokit.actions.listSelfHostedRunnersForOrg;
         get.mockRejectedValue(missing);
         list.mockRejectedValue(missing);
+        // An App that lost access to the owner cannot list its runners either.
+        mockOctokit.paginate.mockRejectedValue(missing);
         await scaleDown();
         expect(list).toHaveBeenCalledWith(expect.objectContaining({ per_page: 100 }));
         expect(mockTerminateRunners).not.toHaveBeenCalled();
@@ -1082,6 +1345,8 @@ describe('Scale down runners', () => {
         );
         mockGitHubRunners([]);
         mockProviderRunners([runner]);
+        // The listing fails, so the orphan is read by ID.
+        mockOctokit.paginate.mockRejectedValueOnce(new Error('listing unavailable'));
         const get =
           type === 'Repo'
             ? mockOctokit.actions.getSelfHostedRunnerForRepo
@@ -1123,6 +1388,8 @@ describe('Scale down runners', () => {
         );
         mockGitHubRunners([]);
         mockProviderRunners([runner]);
+        // The listing fails, so the orphan is read by ID.
+        mockOctokit.paginate.mockRejectedValueOnce(new Error('listing unavailable'));
         let remaining = 60000;
         const get =
           type === 'Repo'
@@ -1156,6 +1423,8 @@ describe('Scale down runners', () => {
         mockGitHubRunners([]);
         mockProviderRunners(runners);
 
+        // The listing fails, so the runner is read by ID.
+        mockOctokit.paginate.mockRejectedValueOnce(new Error('listing unavailable'));
         const error404 = new RequestError('Runner not found', 404, {
           request: {
             method: 'GET',
@@ -1182,6 +1451,8 @@ describe('Scale down runners', () => {
         mockGitHubRunners(runners);
         mockProviderRunners(runners);
 
+        // The listing fails, so the runner is read by ID.
+        mockOctokit.paginate.mockRejectedValueOnce(new Error('listing unavailable'));
         const error404 = new RequestError('Runner not found', 404, {
           request: {
             method: 'GET',
@@ -1217,6 +1488,8 @@ describe('Scale down runners', () => {
         mockGitHubRunners([]);
         mockProviderRunners(runners);
 
+        // The listing fails, so the orphan is read by ID.
+        mockOctokit.paginate.mockRejectedValueOnce(new Error('listing unavailable'));
         const error500 = new RequestError('Internal server error', 500, {
           request: {
             method: 'GET',
@@ -1422,15 +1695,77 @@ describe('Scale down runners', () => {
       expect(mockTerminateRunners).toHaveBeenCalledWith(runners[0].id);
     });
 
+    it('uses the batched listing for the whole window and the removal', async () => {
+      const runner = createRunnerTestData(
+        'idle-batched',
+        'Org',
+        MINIMUM_TIME_RUNNING_IN_MINUTES + 1,
+        true,
+        false,
+        true,
+      );
+      runner.githubRunnerId = '42';
+      runner.githubRunnerName = undefined;
+      const listed = { id: 42, name: runner.id, busy: false, status: 'online' };
+      mockOctokit.paginate.mockResolvedValue([listed]);
+      mockOctokit.actions.getSelfHostedRunnerForOrg.mockResolvedValue({ data: listed });
+      mockedResolveCapability.mockReturnValue(() => ({
+        ...mockComputeProvider,
+        listPage: vi.fn().mockResolvedValue({ runners: [runner] }),
+      }));
+
+      // First idle reading starts the window from the listing alone.
+      await scaleDown();
+      expect(mockMarkIdle).toHaveBeenCalledWith(runner.id, expect.any(String));
+      expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+
+      // Still inside the window: no recheck.
+      runner.idleDetectedAt = new Date(Date.now() - (CONFIRMATION_SECONDS - 60) * 1000).toISOString();
+      await scaleDown();
+      expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+      expect(mockTerminateRunners).not.toHaveBeenCalled();
+
+      // Window elapsed: removal, with the busy check read from a fresh listing.
+      runner.idleDetectedAt = new Date(Date.now() - (CONFIRMATION_SECONDS + 60) * 1000).toISOString();
+      await scaleDown();
+      expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+      expect(mockTerminateRunners).toHaveBeenCalledWith(runner.id);
+    });
+
+    it('resets the window when the batched listing shows the runner busy', async () => {
+      const runner = createRunnerTestData(
+        'busy-batched',
+        'Org',
+        MINIMUM_TIME_RUNNING_IN_MINUTES + 1,
+        true,
+        false,
+        false,
+      );
+      runner.githubRunnerId = '42';
+      runner.githubRunnerName = undefined;
+      runner.idleDetectedAt = new Date(Date.now() - (CONFIRMATION_SECONDS + 60) * 1000).toISOString();
+      mockOctokit.paginate.mockResolvedValue([{ id: 42, name: runner.id, busy: true, status: 'online' }]);
+      mockedResolveCapability.mockReturnValue(() => ({
+        ...mockComputeProvider,
+        listPage: vi.fn().mockResolvedValue({ runners: [runner] }),
+      }));
+
+      await scaleDown();
+
+      expect(mockUnmarkIdle).toHaveBeenCalledWith(runner.id);
+      expect(mockOctokit.actions.getSelfHostedRunnerForOrg).not.toHaveBeenCalled();
+      expect(mockTerminateRunners).not.toHaveBeenCalled();
+    });
+
     it('clears the window when a runner reads busy again', async () => {
       // A busy reading is the signal that the earlier not-busy reading was stale; the window
       // must restart from scratch rather than keep counting from the first observation.
       const runners = [createRunnerTestData('idle-1', 'Org', MINIMUM_TIME_RUNNING_IN_MINUTES + 1, true, false, false)];
       runners[0].idleDetectedAt = new Date(Date.now() - (CONFIRMATION_SECONDS + 60) * 1000).toISOString();
-      mockGitHubRunners(runners);
       mockProviderRunners(runners);
-      mockOctokit.actions.getSelfHostedRunnerForOrg.mockImplementation(() => ({ data: { busy: true } }));
-      mockOctokit.actions.getSelfHostedRunnerForRepo.mockImplementation(() => ({ data: { busy: true } }));
+      mockOctokit.paginate.mockResolvedValue([
+        { id: runners[0].id, name: runners[0].id, busy: true, status: 'online' },
+      ]);
 
       await scaleDown();
 
@@ -1499,6 +1834,8 @@ function mockGitHubRunners(runners: RunnerTestItem[]) {
         return {
           id: runner.id,
           name: runner.id,
+          busy: runner.id.includes('busy'),
+          status: 'online',
         };
       }),
   );

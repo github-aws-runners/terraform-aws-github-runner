@@ -167,6 +167,52 @@ function matchesRunner(runner: RunnerInfo, registered: { id: number; name: strin
 
 class UnverifiableRunnerError extends Error {}
 
+// A listing is reused for at most this long. A run can take minutes, and a
+// runner that picks up a job after the listing would otherwise still read idle
+// from it. GitHub's own busy flag already lags by 25-60s (see idleConfirmed).
+export const RUNNER_LISTING_MAX_AGE_MS = 30_000;
+// Readings that decide whether to deregister or terminate a runner come from
+// a listing at most this old.
+export const TERMINATION_LISTING_MAX_AGE_MS = 10_000;
+
+// Lists every runner registered for the owner, so runners are looked up in one
+// paginated listing (100 per request) instead of one request each. The listing
+// is reused until it is maxAgeMs old. Returns null if the listing fails;
+// callers then fall back to per-runner requests until the failure is that old.
+async function getRunnerStates(
+  client: Octokit,
+  runner: RunnerInfo,
+  remainingTime: () => number,
+  maxAgeMs = RUNNER_LISTING_MAX_AGE_MS,
+): Promise<Map<number, RunnerState> | null> {
+  const key = `${runner.type}:${runner.owner}`;
+  const cached = githubCache.runnerStates.get(key);
+  if (cached !== undefined && Date.now() - cached.listedAt < maxAgeMs) return cached.states;
+  // Taken before the request, so the age covers the oldest reading in it.
+  const listedAt = Date.now();
+  try {
+    requireTime(remainingTime);
+    const runners =
+      runner.type === 'Org'
+        ? await client.paginate(client.actions.listSelfHostedRunnersForOrg, { org: runner.owner, per_page: 100 })
+        : await client.paginate(client.actions.listSelfHostedRunnersForRepo, {
+            owner: runner.owner.split('/')[0],
+            repo: runner.owner.split('/')[1],
+            per_page: 100,
+          });
+    requireTime(remainingTime);
+    const states = new Map(runners.map((registered) => [registered.id, registered]));
+    githubCache.runnerStates.set(key, { states, listedAt });
+    logger.info(`Listed '${states.size}' GitHub runners for '${key}'.`);
+    return states;
+  } catch (error) {
+    if (error instanceof VerificationDeadlineError) throw error;
+    githubCache.runnerStates.set(key, { states: null, listedAt });
+    logger.warn(`Failed to list GitHub runners for '${key}'; looking up runners one at a time.`, { error });
+    return null;
+  }
+}
+
 async function listGitHubRunners(
   runner: RunnerInfo,
   computeProvider: ScaleDownComputeProvider,
@@ -178,6 +224,12 @@ async function listGitHubRunners(
   const client = await getOrCreateOctokit(runner, remainingTime);
   requireTime(remainingTime);
   if (hasGitHubRunnerId(runner)) {
+    const states = await getRunnerStates(client, runner, remainingTime);
+    if (states) {
+      // Absent from a complete listing means not registered.
+      const listed = states.get(Number(runner.githubRunnerId));
+      return listed ? [listed] : [];
+    }
     const state = await getGitHubSelfHostedRunnerState(client, runner, Number(runner.githubRunnerId), remainingTime);
     return state ? [state] : [];
   }
@@ -191,9 +243,11 @@ async function listGitHubRunners(
           };
     const method =
       runner.type === 'Org' ? client.actions.listSelfHostedRunnersForOrg : client.actions.listSelfHostedRunnersForRepo;
-    const matches = (await client.paginate(method, { ...owner, name: runner.githubRunnerName, per_page: 100 })).filter(
-      (registered) => registered.name === runner.githubRunnerName,
-    );
+    const states = await getRunnerStates(client, runner, remainingTime);
+    const candidates = states
+      ? [...states.values()]
+      : await client.paginate(method, { ...owner, name: runner.githubRunnerName, per_page: 100 });
+    const matches = candidates.filter((registered) => registered.name === runner.githubRunnerName);
     if (matches.length > 0) return matches;
     // Custom start scripts may register another name. A filtered miss alone
     // cannot prove that this instance has no live (possibly busy) registration.
@@ -206,6 +260,8 @@ async function listGitHubRunners(
     runner.githubRunnerName = undefined;
     // Preserve the legacy provider contract. Cache only a complete successful
     // listing; a failed/partial lookup must never establish absence.
+    const states = await getRunnerStates(client, runner, remainingTime);
+    if (states) return [...states.values()];
     const key = `${runner.type}:${runner.owner}`;
     const cached = githubCache.runners.get(key);
     if (cached) return cached;
@@ -319,11 +375,19 @@ async function clearIdleDetection(runner: RunnerInfo, computeProvider: ScaleDown
   }
 }
 
+function idleWindowElapsed(runner: RunnerInfo): boolean {
+  const confirmationSeconds = idleConfirmationSeconds();
+  if (confirmationSeconds === 0) return true;
+  const idleDetectedAt = runner.idleDetectedAt ? Date.parse(runner.idleDetectedAt) : NaN;
+  return !Number.isNaN(idleDetectedAt) && (Date.now() - idleDetectedAt) / 1000 >= confirmationSeconds;
+}
+
 async function removeRunner(
   runner: RunnerInfo,
   ghRunnerIds: number[],
   computeProvider: ScaleDownComputeProvider,
   remainingTime = () => Infinity,
+  listed: RunnerState[] = [],
 ): Promise<void> {
   if (remainingTime() < 10000) return;
   const githubInstallationClient = await getOrCreateOctokit(runner, remainingTime);
@@ -336,9 +400,35 @@ async function removeRunner(
       return;
     }
 
+    // The listing is already a GitHub reading. A runner it shows busy, or an
+    // idle one whose confirmation window has not elapsed, needs no other
+    // request: only a runner about to be removed is read again.
+    if (listed.some((state) => state.busy)) {
+      await clearIdleDetection(runner, computeProvider);
+      logger.info(`Runner '${runner.id}' cannot be de-registered, because it is still busy.`);
+      return;
+    }
+    if (listed.length > 0 && !idleWindowElapsed(runner)) {
+      await idleConfirmed(runner, computeProvider);
+      return;
+    }
+
+    // Read the busy state again right before deregistering, from a listing at
+    // most TERMINATION_LISTING_MAX_AGE_MS old, to keep the race with a job
+    // being assigned short. Without a listing, read each runner by ID.
+    const fresh = await getRunnerStates(
+      githubInstallationClient,
+      runner,
+      remainingTime,
+      TERMINATION_LISTING_MAX_AGE_MS,
+    );
     const states = await Promise.all(
       ghRunnerIds.map(async (ghRunnerId) => {
-        // Get busy state instead of using the output of listGitHubRunners(...) to minimize to race condition.
+        if (fresh) {
+          const busy = fresh.get(ghRunnerId)?.busy ?? false;
+          logger.info(`Runner '${runner.id}' - GitHub Runner ID '${ghRunnerId}' - Busy: ${busy}`);
+          return busy;
+        }
         return await getGitHubRunnerBusyState(githubInstallationClient, runner, ghRunnerId, remainingTime);
       }),
     );
@@ -446,6 +536,7 @@ async function evaluateAndRemoveRunners(
                 ghRunnersFiltered.map((runner: { id: number }) => runner.id),
                 computeProvider,
                 remainingTime,
+                ghRunnersFiltered,
               );
             }
           }
@@ -485,9 +576,17 @@ async function lastChanceCheckOrphanRunner(runner: RunnerInfo, remainingTime: ()
   const client = await getOrCreateOctokit(runner, remainingTime);
   requireTime(remainingTime);
   const runnerId = parseInt(runner.githubRunnerId || '0');
-  const state = await getGitHubSelfHostedRunnerState(client, runner, runnerId, remainingTime);
-  let isOrphan = false;
+  // A listing at most TERMINATION_LISTING_MAX_AGE_MS old is as complete as the
+  // listing getGitHubSelfHostedRunnerState pages through after a 404.
+  const fresh = await getRunnerStates(client, runner, remainingTime, TERMINATION_LISTING_MAX_AGE_MS);
+  const state = fresh
+    ? (fresh.get(runnerId) ?? null)
+    : await getGitHubSelfHostedRunnerState(client, runner, runnerId, remainingTime);
+  return judgedOrphan(runner, state);
+}
 
+function judgedOrphan(runner: RunnerInfo, state: RunnerState | null): boolean {
+  let isOrphan = false;
   if (state === null) {
     logger.debug(`Runner '${runner.id}' not found on GitHub, treating as orphaned.`);
     isOrphan = true;
@@ -536,11 +635,19 @@ async function terminateOrphan(
       if (hasGitHubRunnerId(runner)) {
         isOrphan = await lastChanceCheckOrphanRunner(runner, remainingTime);
       } else {
+        // listGitHubRunners refuses runners it cannot verify before any request.
         const matches = (await listGitHubRunners(runner, computeProvider, remainingTime)).filter((registered) =>
           matchesRunner(runner, registered),
         );
+        // Judge each match from a listing at most TERMINATION_LISTING_MAX_AGE_MS
+        // old; a match missing from it is no longer registered.
+        const client = await getOrCreateOctokit(runner, remainingTime);
+        const fresh = await getRunnerStates(client, runner, remainingTime, TERMINATION_LISTING_MAX_AGE_MS);
         for (const match of matches) {
-          if (!(await lastChanceCheckOrphanRunner({ ...runner, githubRunnerId: String(match.id) }, remainingTime))) {
+          const orphaned = fresh
+            ? judgedOrphan(runner, fresh.get(match.id) ?? null)
+            : await lastChanceCheckOrphanRunner({ ...runner, githubRunnerId: String(match.id) }, remainingTime);
+          if (!orphaned) {
             isOrphan = false;
             break;
           }
