@@ -539,6 +539,7 @@ locals {
               enabled = v.runner_config.enable_runner_binaries_syncer
             }
             detailed_monitoring_enabled = v.runner_config.enable_runner_detailed_monitoring
+            nitro_enclaves_enabled      = v.runner_config.enable_runner_nitro_enclaves
             ssm_enabled                 = v.runner_config.enable_ssm_on_runners
             user_data = {
               enabled               = v.runner_config.enable_userdata

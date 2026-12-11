@@ -231,6 +231,13 @@ resource "aws_launch_template" "runner" {
     }
   }
 
+  dynamic "enclave_options" {
+    for_each = var.enable_runner_nitro_enclaves ? [true] : []
+    content {
+      enabled = enclave_options.value
+    }
+  }
+
   dynamic "placement" {
     for_each = var.placement != null ? [var.placement] : []
     content {
@@ -342,6 +349,13 @@ resource "aws_launch_template" "runner" {
   tags = local.tags
 
   update_default_version = true
+
+  lifecycle {
+    precondition {
+      condition     = !var.enable_runner_nitro_enclaves || try(var.cpu_options.nested_virtualization != "enabled", true)
+      error_message = "Nitro Enclaves and nested virtualization cannot both be enabled on a runner instance."
+    }
+  }
 
   dynamic "network_interfaces" {
     for_each = local.network_interfaces

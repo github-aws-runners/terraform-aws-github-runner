@@ -83,6 +83,7 @@ variable "config" {
     - `key_name`: Optional EC2 key-pair name.
     - `additional_security_group_ids`: Existing security groups attached to runners.
     - `detailed_monitoring_enabled`: Enables detailed EC2 monitoring.
+    - `nitro_enclaves_enabled`: Enables Nitro Enclaves at launch on EC2 runners, as required for AWS Nitro Sandboxes.
     - `egress_rules`: Rules created on the managed security group.
     - `egress_rules[].cidr_blocks`: IPv4 CIDR destinations.
     - `egress_rules[].ipv6_cidr_blocks`: IPv6 CIDR destinations.
@@ -197,6 +198,7 @@ variable "config" {
     key_name                      = optional(string, null)
     additional_security_group_ids = optional(list(string), [])
     detailed_monitoring_enabled   = optional(bool, false)
+    nitro_enclaves_enabled        = optional(bool, false)
     egress_rules = optional(list(object({
       cidr_blocks      = list(string)
       ipv6_cidr_blocks = list(string)

@@ -1034,6 +1034,13 @@ variable "runner_credit_specification" {
   }
 }
 
+variable "enable_runner_nitro_enclaves" {
+  description = "Enable Nitro Enclaves at launch on EC2 runners, as required for AWS Nitro Sandboxes. Requires a supported instance type and cannot be combined with nested virtualization."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "runner_cpu_options" {
   description = "The CPU options for the instance. See https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/launch_template#cpu-options for details. Note that not all instance types support CPU options, see https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-optimize-cpu.html#instance-cpu-options"
   type = object({

@@ -256,11 +256,12 @@ run "v1_runner_type_with_dynamic_labels_gets_on_demand_override_launch_template"
     multi_runner_config = {
       stable = {
         runner_config = {
-          runner_os             = "linux"
-          runner_architecture   = "x64"
-          instance_types        = ["m5.large"]
-          runners_maximum_count = 2
-          runner_group_name     = "v1-lane"
+          runner_os                    = "linux"
+          runner_architecture          = "x64"
+          instance_types               = ["m5.2xlarge"]
+          runners_maximum_count        = 2
+          runner_group_name            = "v1-lane"
+          enable_runner_nitro_enclaves = true
         }
         matcherConfig = {
           labelMatchers       = [["self-hosted", "linux", "x64"]]
@@ -275,6 +276,11 @@ run "v1_runner_type_with_dynamic_labels_gets_on_demand_override_launch_template"
       module.runners["stable"].lambda_scale_up.environment[0].variables["ON_DEMAND_OVERRIDE_LAUNCH_TEMPLATE_NAME"] != ""
     )
     error_message = "A stable (v1) runner type with dynamic labels enabled must get an on-demand-override launch template, the same as the experimental v2 path."
+  }
+
+  assert {
+    condition     = one(module.runners["stable"].launch_template.enclave_options).enabled
+    error_message = "The v1 runner configuration must pass the Nitro Enclaves opt-in to the launch template."
   }
 }
 
@@ -523,7 +529,8 @@ run "v2_runner_type_with_dynamic_labels_gets_on_demand_override_launch_template"
         compute_provider = {
           aws = {
             ec2 = {
-              instance_types = ["m5.large"]
+              instance_types         = ["m5.2xlarge"]
+              nitro_enclaves_enabled = true
               binaries_syncer = {
                 enabled = false
               }
@@ -539,6 +546,11 @@ run "v2_runner_type_with_dynamic_labels_gets_on_demand_override_launch_template"
       module.runner_configs["lane"].scale_up.lambda.environment[0].variables["ON_DEMAND_OVERRIDE_LAUNCH_TEMPLATE_NAME"] != ""
     )
     error_message = "An experimental (v2) runner type with dynamic labels enabled and no on-demand failover must get an on-demand-override launch template."
+  }
+
+  assert {
+    condition     = one(module.runner_configs["lane"].provider.aws.ec2.launch_template.enclave_options).enabled
+    error_message = "The v2 runner configuration must pass the Nitro Enclaves opt-in to the launch template."
   }
 }
 

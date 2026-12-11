@@ -227,6 +227,20 @@ ami = {
 }
 ```
 
+## AWS Nitro Sandboxes
+
+To use an EC2 runner instance as a [Nitro Sandbox parent](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/nitro-sandboxes-run-firecracker.html), set the launch option for the runner configuration you use:
+
+| Runner configuration | Setting |
+| --- | --- |
+| Root module | `enable_runner_nitro_enclaves = true` |
+| Multi-runner (v1) | `multi_runner_config.<name>.runner_config.enable_runner_nitro_enclaves = true` |
+| Multi-runner (v2) | `multi_runner_config.<name>.compute_provider.aws.ec2.nitro_enclaves_enabled = true` |
+
+The option is disabled by default. When enabled, all EC2 instance types in that runner configuration must [support Nitro Sandboxes](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nitro-sandboxes.html#nitro-sandboxes-considerations), and nested virtualization must be disabled.
+
+The option enables Nitro Enclaves on newly launched instances. Prepare the parent AMI with a compatible kernel and Firecracker, reserve a memory pool, and configure sandbox startup in your own bootstrap or workflow. If the parent routes guest traffic, [block the guest from reaching the parent's instance metadata service](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/nitro-sandboxes-run-firecracker.html#nitro-sandboxes-run-firecracker-launch) to protect the parent IAM credentials. The GitHub Actions runner still starts on the parent by default.
+
 ## Logging
 
 The module uses [AWS Lambda Powertools](https://awslabs.github.io/aws-lambda-powertools-typescript/latest/) for logging. By default the log level is set to `info`, by setting the log level to `debug` the incoming events of the Lambda are logged as well.
