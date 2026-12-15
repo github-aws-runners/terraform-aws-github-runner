@@ -26,7 +26,7 @@ resource "aws_lambda_function" "pool" {
   tags                           = merge(var.config.tags, var.config.lambda_tags)
 
   environment {
-    variables = merge({
+    variables = merge(var.config.lambda_environment_variables, {
       AMI_ID_SSM_PARAMETER_NAME                      = var.config.ami_id_ssm_parameter_name
       DISABLE_RUNNER_AUTOUPDATE                      = var.config.runner.disable_runner_autoupdate
       ENABLE_EPHEMERAL_RUNNERS                       = var.config.runner.ephemeral

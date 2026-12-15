@@ -42,7 +42,10 @@ locals {
     } : null
     github_app_kms_key_arn = local.effective_config.storage_provider.aws.ssm.kms_key_id
     ghes_url               = local.effective_config.github.enterprise_server.url
-    environment_variables  = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.environment_variables
+    environment_variables = merge(
+      local.effective_config.lambda.environment_variables,
+      local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.environment_variables,
+    )
   }
 }
 

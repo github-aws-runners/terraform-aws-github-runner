@@ -1215,6 +1215,12 @@ variable "lambda_tags" {
   default     = {}
 }
 
+variable "lambda_environment_variables" {
+  description = "Map of environment variables added to all the lambda functions, for example `OPENSSL_CONF`. Do not set variables that the module manages."
+  type        = map(string)
+  default     = {}
+}
+
 variable "job_retry" {
   description = <<-EOF
     Experimental! Can be removed / changed without trigger a major release.Configure job retries. The configuration enables job retries (for ephemeral runners). After creating the instances a message will be published to a job retry queue. The job retry check lambda is checking after a delay if the job is queued. If not the message will be published again on the scale-up (build queue). Using this feature can impact the rate limit of the GitHub app.

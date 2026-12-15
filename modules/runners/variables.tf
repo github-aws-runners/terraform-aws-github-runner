@@ -898,6 +898,12 @@ variable "lambda_tags" {
   default     = {}
 }
 
+variable "lambda_environment_variables" {
+  description = "Map of environment variables added to all the lambda functions, for example `OPENSSL_CONF`. Do not set variables that the module manages."
+  type        = map(string)
+  default     = {}
+}
+
 variable "metrics" {
   description = "Configuration for metrics created by the module, by default metrics are disabled to avoid additional costs. When metrics are enable all metrics are created unless explicit configured otherwise."
   type = object({

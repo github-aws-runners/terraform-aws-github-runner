@@ -25,7 +25,7 @@ resource "aws_lambda_function" "syncer" {
   depends_on        = [aws_cloudwatch_log_group.syncer]
 
   environment {
-    variables = {
+    variables = merge(var.lambda_environment_variables, {
       ENVIRONMENT                              = var.prefix
       GITHUB_RUNNER_ARCHITECTURE               = var.runner_architecture
       GITHUB_RUNNER_OS                         = local.gh_binary_os_label[var.runner_os]
@@ -38,7 +38,7 @@ resource "aws_lambda_function" "syncer" {
       S3_OBJECT_KEY                            = local.action_runner_distribution_object_key
       S3_SSE_ALGORITHM                         = try(var.server_side_encryption_configuration.rule.apply_server_side_encryption_by_default.sse_algorithm, null)
       S3_SSE_KMS_KEY_ID                        = try(var.server_side_encryption_configuration.rule.apply_server_side_encryption_by_default.kms_master_key_id, null)
-    }
+    })
   }
 
   dynamic "vpc_config" {

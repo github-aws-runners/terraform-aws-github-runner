@@ -12,7 +12,7 @@ module "job_retry" {
       memory_size                    = local.resolved_config.job_retry.lambda.memory_size
       timeout                        = local.resolved_config.job_retry.lambda.timeout
       reserved_concurrent_executions = local.resolved_config.job_retry.lambda.reserved_concurrent_executions
-      environment_variables          = {}
+      environment_variables          = local.resolved_config.lambda.environment_variables
       vpc = {
         subnet_ids         = local.resolved_config.lambda.subnet_ids
         security_group_ids = local.resolved_config.lambda.security_group_ids

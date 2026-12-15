@@ -227,6 +227,12 @@ variable "lambda_tags" {
   default     = {}
 }
 
+variable "lambda_environment_variables" {
+  description = "Map of environment variables added to all the lambda functions, for example `OPENSSL_CONF`. Do not set variables that the module manages."
+  type        = map(string)
+  default     = {}
+}
+
 variable "matcher_config_parameter_store_tier" {
   description = "The tier of the parameter store for the matcher configuration. Valid values are `Standard`, and `Advanced`."
   type        = string

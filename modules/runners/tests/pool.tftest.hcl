@@ -110,3 +110,24 @@ run "reject_non_positive_token_ttl" {
   }
   expect_failures = [var.ssm_ttl_seconds]
 }
+
+run "lambda_environment_variables_reach_every_lambda" {
+  command = plan
+  variables {
+    lambda_environment_variables = {
+      OPENSSL_CONF = "/dev/null"
+      ENVIRONMENT  = "overridden"
+    }
+  }
+  assert {
+    condition = alltrue([
+      for variables in [
+        aws_lambda_function.scale_up.environment[0].variables,
+        aws_lambda_function.scale_down.environment[0].variables,
+        aws_lambda_function.ssm_housekeeper.environment[0].variables,
+        module.pool[0].lambda.environment[0].variables,
+      ] : variables["OPENSSL_CONF"] == "/dev/null" && variables["ENVIRONMENT"] == var.prefix
+    ])
+    error_message = "Lambda environment variables must reach every runner Lambda without overriding module-managed variables."
+  }
+}

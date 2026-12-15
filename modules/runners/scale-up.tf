@@ -29,7 +29,7 @@ resource "aws_lambda_function" "scale_up" {
   architectures                  = [var.lambda_architecture]
   depends_on                     = [aws_cloudwatch_log_group.scale_up]
   environment {
-    variables = merge({
+    variables = merge(var.lambda_environment_variables, {
       AMI_ID_SSM_PARAMETER_NAME                      = local.ami_id_ssm_parameter_name
       DISABLE_RUNNER_AUTOUPDATE                      = var.disable_runner_autoupdate
       ENABLE_EPHEMERAL_RUNNERS                       = var.enable_ephemeral_runners

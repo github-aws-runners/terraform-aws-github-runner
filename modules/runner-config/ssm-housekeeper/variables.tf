@@ -18,6 +18,7 @@ variable "config" {
     - `lambda.architecture`: Instruction-set architecture used by the housekeeper Lambda.
     - `lambda.memory_size`: Memory allocated to the housekeeper Lambda.
     - `lambda.timeout`: Housekeeper Lambda timeout in seconds.
+    - `lambda.environment_variables`: Additional environment variables for the housekeeper Lambda. Do not set variables that the module manages.
     - `lambda.vpc.subnet_ids`: Subnets used for Lambda VPC configuration.
     - `lambda.vpc.security_group_ids`: Security groups used for Lambda VPC configuration.
     - `lambda.role.path`: IAM path used for the housekeeper Lambda role.
@@ -52,10 +53,11 @@ variable "config" {
           object_version = optional(string, null)
         })
       })
-      runtime      = string
-      architecture = string
-      memory_size  = number
-      timeout      = number
+      runtime               = string
+      architecture          = string
+      memory_size           = number
+      timeout               = number
+      environment_variables = optional(map(string), {})
       vpc = object({
         subnet_ids         = list(string)
         security_group_ids = list(string)

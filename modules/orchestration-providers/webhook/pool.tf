@@ -60,7 +60,7 @@ module "pool" {
   )
   runner_provider = {
     type                   = var.runner_provider.type
-    environment_variables  = var.runner_provider.pool.environment_variables
+    environment_variables  = merge(local.resolved_config.lambda.environment_variables, var.runner_provider.pool.environment_variables)
     iam_policy_json        = var.runner_provider.pool.iam_policy_json
     managed_policy_enabled = var.runner_provider.pool.managed_policy_enabled
     managed_policy_arn     = var.runner_provider.pool.managed_policy_arn

@@ -19,7 +19,7 @@ resource "aws_lambda_function" "webhook" {
   depends_on        = [aws_cloudwatch_log_group.webhook, aws_iam_role_policy.webhook_ssm]
 
   environment {
-    variables = merge({
+    variables = merge(var.config.lambda_environment_variables, {
       for k, v in {
         LOG_LEVEL                                = upper(var.config.log_level)
         POWERTOOLS_LOGGER_LOG_EVENT              = var.config.log_level == "debug" ? "true" : "false"

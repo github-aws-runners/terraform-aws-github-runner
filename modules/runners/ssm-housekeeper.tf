@@ -30,7 +30,7 @@ resource "aws_lambda_function" "ssm_housekeeper" {
   depends_on        = [aws_cloudwatch_log_group.ssm_housekeeper]
 
   environment {
-    variables = {
+    variables = merge(var.lambda_environment_variables, {
       ENVIRONMENT                              = var.prefix
       LOG_LEVEL                                = upper(var.log_level)
       SSM_CLEANUP_CONFIG                       = jsonencode(local.ssm_housekeeper.config)
@@ -38,7 +38,7 @@ resource "aws_lambda_function" "ssm_housekeeper" {
       POWERTOOLS_TRACE_ENABLED                 = var.tracing_config.mode != null ? true : false
       POWERTOOLS_TRACER_CAPTURE_HTTPS_REQUESTS = var.tracing_config.capture_http_requests
       POWERTOOLS_TRACER_CAPTURE_ERROR          = var.tracing_config.capture_error
-    }
+    })
   }
 
   dynamic "vpc_config" {

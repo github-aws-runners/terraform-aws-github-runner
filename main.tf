@@ -155,6 +155,7 @@ module "webhook" {
   lambda_memory_size                            = var.webhook_lambda_memory_size
   lambda_timeout                                = var.webhook_lambda_timeout
   lambda_tags                                   = var.lambda_tags
+  lambda_environment_variables                  = var.lambda_environment_variables
   tracing_config                                = var.tracing_config
   logging_retention_in_days                     = var.logging_retention_in_days
   logging_kms_key_id                            = var.logging_kms_key_id
@@ -256,6 +257,7 @@ module "runners" {
   lambda_subnet_ids                                              = var.lambda_subnet_ids
   lambda_security_group_ids                                      = var.lambda_security_group_ids
   lambda_tags                                                    = var.lambda_tags
+  lambda_environment_variables                                   = var.lambda_environment_variables
   tracing_config                                                 = var.tracing_config
   logging_retention_in_days                                      = var.logging_retention_in_days
   logging_kms_key_id                                             = var.logging_kms_key_id
@@ -340,6 +342,7 @@ module "runner_binaries" {
   lambda_memory_size              = var.runner_binaries_syncer_lambda_memory_size
   lambda_timeout                  = var.runner_binaries_syncer_lambda_timeout
   lambda_tags                     = var.lambda_tags
+  lambda_environment_variables    = var.lambda_environment_variables
   tracing_config                  = var.tracing_config
   logging_retention_in_days       = var.logging_retention_in_days
   logging_kms_key_id              = var.logging_kms_key_id
@@ -375,14 +378,15 @@ module "ami_housekeeper" {
   lambda_s3_key            = var.ami_housekeeper_lambda_s3_key
   lambda_s3_object_version = var.ami_housekeeper_lambda_s3_object_version
 
-  lambda_architecture       = var.lambda_architecture
-  lambda_principals         = var.lambda_principals
-  lambda_runtime            = var.lambda_runtime
-  lambda_security_group_ids = var.lambda_security_group_ids
-  lambda_subnet_ids         = var.lambda_subnet_ids
-  lambda_timeout            = var.ami_housekeeper_lambda_timeout
-  lambda_tags               = var.lambda_tags
-  tracing_config            = var.tracing_config
+  lambda_architecture          = var.lambda_architecture
+  lambda_principals            = var.lambda_principals
+  lambda_runtime               = var.lambda_runtime
+  lambda_security_group_ids    = var.lambda_security_group_ids
+  lambda_subnet_ids            = var.lambda_subnet_ids
+  lambda_timeout               = var.ami_housekeeper_lambda_timeout
+  lambda_tags                  = var.lambda_tags
+  lambda_environment_variables = var.lambda_environment_variables
+  tracing_config               = var.tracing_config
 
   logging_retention_in_days = var.logging_retention_in_days
   logging_kms_key_id        = var.logging_kms_key_id
@@ -407,6 +411,7 @@ locals {
     security_group_ids           = var.lambda_security_group_ids
     subnet_ids                   = var.lambda_subnet_ids
     lambda_tags                  = var.lambda_tags
+    environment_variables        = var.lambda_environment_variables
     log_level                    = var.log_level
     log_class                    = var.log_class
     logging_kms_key_id           = var.logging_kms_key_id

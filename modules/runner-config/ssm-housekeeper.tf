@@ -24,11 +24,12 @@ module "ssm_housekeeper" {
     lambda = {
       # The housekeeper resolves only its component-owned selector and never
       # inherits the selected orchestration provider's runner-control artifact.
-      artifact     = local.ssm_housekeeper_artifact
-      runtime      = var.lambda.runtime
-      architecture = var.lambda.architecture
-      memory_size  = var.storage_provider.aws.ssm.housekeeper.lambda.memory_size
-      timeout      = var.storage_provider.aws.ssm.housekeeper.lambda.timeout
+      artifact              = local.ssm_housekeeper_artifact
+      runtime               = var.lambda.runtime
+      architecture          = var.lambda.architecture
+      memory_size           = var.storage_provider.aws.ssm.housekeeper.lambda.memory_size
+      timeout               = var.storage_provider.aws.ssm.housekeeper.lambda.timeout
+      environment_variables = var.lambda.environment_variables
       vpc = {
         subnet_ids         = var.lambda.subnet_ids
         security_group_ids = var.lambda.security_group_ids

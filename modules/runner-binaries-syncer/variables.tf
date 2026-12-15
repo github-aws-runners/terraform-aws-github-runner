@@ -259,3 +259,9 @@ variable "lambda_tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "lambda_environment_variables" {
+  description = "Map of environment variables added to all the lambda functions, for example `OPENSSL_CONF`. Do not set variables that the module manages."
+  type        = map(string)
+  default     = {}
+}

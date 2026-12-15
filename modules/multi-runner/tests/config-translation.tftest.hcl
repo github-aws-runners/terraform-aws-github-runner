@@ -253,6 +253,7 @@ run "empty_v2_map_translates_stable_inputs" {
     instance_profile_path                = "/stable/instance-profile/"
     key_name                             = "stable-key"
     associate_public_ipv4_address        = true
+    lambda_environment_variables         = { OPENSSL_CONF = "/dev/null" }
     instance_termination_watcher = {
       enable                       = true
       enable_runner_deregistration = false
@@ -462,6 +463,15 @@ run "empty_v2_map_translates_stable_inputs" {
       && toset(local.normalized_config.multi_runner_config["stable"].compute_provider.aws.ec2.instance_types) == toset(["m5.large"])
     )
     error_message = "Stable runner entries must translate into the canonical runner, orchestration, and compute-provider blocks."
+  }
+
+  assert {
+    condition = (
+      local.effective_config.multi_runner_config["stable"].lambda.environment_variables["OPENSSL_CONF"] == "/dev/null"
+      && local.lambda_instance_termination_watcher.environment_variables["OPENSSL_CONF"] == "/dev/null"
+      && local.lambda_instance_termination_watcher.environment_variables["MODE"] == "stable-test"
+    )
+    error_message = "Stable lambda_environment_variables must reach every runner lane and the termination watcher, beneath the watcher's own variables."
   }
 }
 
@@ -873,5 +883,50 @@ run "global_external_runner_role_suppresses_inherited_iam_overrides" {
       && local.resolved_config.multi_runner_config["lane"].runner.iam.additional_trust_policy_json == null
     )
     error_message = "A global external runner role must suppress inherited managed policies and trust-policy additions."
+  }
+}
+
+run "v2_lambda_environment_variables_reach_runner_lanes" {
+  command = plan
+
+  variables {
+    experimental_features = ["multi-runner-v2"]
+
+    global_config = {
+      runner = {
+        os           = "linux"
+        architecture = "arm64"
+      }
+    }
+
+    global_config_lambda = merge(var.global_config_lambda, {
+      environment_variables = {
+        OPENSSL_CONF = "/dev/null"
+      }
+    })
+
+    multi_runner_config = {
+      experimental = {
+        orchestration_provider = {
+          webhook = {
+            matcherConfig = {
+              labelMatchers = [["experimental"]]
+            }
+          }
+        }
+        compute_provider = {
+          aws = {
+            ec2 = {
+              instance_types = ["c7g.large"]
+            }
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = local.effective_config.multi_runner_config["experimental"].lambda.environment_variables["OPENSSL_CONF"] == "/dev/null"
+    error_message = "Global Lambda environment variables must reach every v2 runner lane."
   }
 }
