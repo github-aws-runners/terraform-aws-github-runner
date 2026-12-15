@@ -142,7 +142,8 @@ locals {
             v.lambda.security_group_ids,
             local.normalized_config.lambda.security_group_ids,
           )
-          tags = merge(local.normalized_config.lambda.tags, v.lambda.tags)
+          tags                  = merge(local.normalized_config.lambda.tags, v.lambda.tags)
+          environment_variables = local.normalized_config.lambda.environment_variables
           role = {
             path = try(coalesce(
               v.lambda.role.path,

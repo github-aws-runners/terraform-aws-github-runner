@@ -49,12 +49,13 @@ locals {
         bucket = var.lambda_s3_bucket
       }
     }
-    runtime            = var.lambda_runtime
-    architecture       = var.lambda_architecture
-    principals         = var.lambda_principals
-    subnet_ids         = var.lambda_subnet_ids
-    security_group_ids = var.lambda_security_group_ids
-    tags               = var.lambda_tags
+    runtime               = var.lambda_runtime
+    architecture          = var.lambda_architecture
+    principals            = var.lambda_principals
+    subnet_ids            = var.lambda_subnet_ids
+    security_group_ids    = var.lambda_security_group_ids
+    tags                  = var.lambda_tags
+    environment_variables = var.lambda_environment_variables
     role = {
       path                 = null
       permissions_boundary = null

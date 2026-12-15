@@ -39,6 +39,7 @@ module "runner_binaries" {
   lambda_memory_size               = local.resolved_config.compute_provider.aws.ec2.runner_binaries.syncer.lambda.memory_size
   lambda_timeout                   = local.resolved_config.compute_provider.aws.ec2.runner_binaries.syncer.lambda.timeout
   lambda_tags                      = local.resolved_config.lambda.tags
+  lambda_environment_variables     = local.resolved_config.lambda.environment_variables
   tracing_config                   = local.resolved_config.observability.tracing
   logging_retention_in_days        = local.resolved_config.observability.logs.retention_in_days
   logging_kms_key_id               = local.resolved_config.observability.logs.kms_key_id

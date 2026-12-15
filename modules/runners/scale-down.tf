@@ -26,7 +26,7 @@ resource "aws_lambda_function" "scale_down" {
   depends_on        = [aws_cloudwatch_log_group.scale_down]
 
   environment {
-    variables = {
+    variables = merge(var.lambda_environment_variables, {
       ENVIRONMENT                              = var.prefix
       ENABLE_METRIC_GITHUB_APP_RATE_LIMIT      = var.metrics.enable && var.metrics.metric.enable_github_app_rate_limit
       GHES_URL                                 = var.ghes_url
@@ -48,7 +48,7 @@ resource "aws_lambda_function" "scale_down" {
       POWERTOOLS_TRACER_CAPTURE_HTTPS_REQUESTS = var.tracing_config.capture_http_requests
       POWERTOOLS_TRACER_CAPTURE_ERROR          = var.tracing_config.capture_error
       COMPUTE_PROVIDER_TYPE                    = "ec2"
-    }
+    })
   }
 
   dynamic "vpc_config" {

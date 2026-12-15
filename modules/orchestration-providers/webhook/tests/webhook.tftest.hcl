@@ -316,6 +316,36 @@ run "owns_webhook_control_plane" {
   }
 }
 
+run "lambda_environment_variables_reach_every_lambda" {
+  command = plan
+
+  variables {
+    lambda = merge(var.lambda, {
+      environment_variables = {
+        OPENSSL_CONF  = "/dev/null"
+        TEST_SCALE_UP = "overridden"
+      }
+    })
+  }
+
+  assert {
+    condition = alltrue([
+      for variables in [
+        output.scale_up.lambda.environment[0].variables,
+        output.scale_down.lambda.environment[0].variables,
+        output.pool.lambda.environment[0].variables,
+        output.job_retry.lambda.function.environment[0].variables,
+      ] : variables["OPENSSL_CONF"] == "/dev/null"
+    ])
+    error_message = "Lambda environment variables must reach every webhook-provider Lambda."
+  }
+
+  assert {
+    condition     = output.scale_up.lambda.environment[0].variables["TEST_SCALE_UP"] == "yes"
+    error_message = "Lambda environment variables must not override provider-owned variables."
+  }
+}
+
 run "rejects_conflicting_artifact_sources" {
   command = plan
 

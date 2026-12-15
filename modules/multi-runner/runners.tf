@@ -89,6 +89,7 @@ module "runners" {
   lambda_subnet_ids                                              = each.value.lambda.subnet_ids
   lambda_security_group_ids                                      = each.value.lambda.security_group_ids
   lambda_tags                                                    = each.value.lambda.tags
+  lambda_environment_variables                                   = each.value.lambda.environment_variables
   tracing_config                                                 = each.value.observability.tracing
   logging_retention_in_days                                      = each.value.observability.logs.retention_in_days
   logging_kms_key_id                                             = each.value.observability.logs.kms_key_id

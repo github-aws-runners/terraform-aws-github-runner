@@ -13,6 +13,7 @@ variable "global_config_lambda" {
       subnet_ids: "Subnets used by Lambda functions."
       security_group_ids: "Security groups attached to Lambda functions."
       tags: "Tags applied to Lambda functions and related resources."
+      environment_variables: "Environment variables added to all Lambda functions, for example OPENSSL_CONF. Do not set variables that the module manages."
       role.path: "IAM path used for Lambda execution roles."
       role.permissions_boundary: "Optional IAM permissions boundary ARN for Lambda execution roles."
     }
@@ -29,9 +30,10 @@ variable "global_config_lambda" {
       type        = string
       identifiers = list(string)
     })), [])
-    subnet_ids         = optional(list(string), [])
-    security_group_ids = optional(list(string), [])
-    tags               = optional(map(string), {})
+    subnet_ids            = optional(list(string), [])
+    security_group_ids    = optional(list(string), [])
+    tags                  = optional(map(string), {})
+    environment_variables = optional(map(string), {})
     role = optional(object({
       path                 = optional(string, null)
       permissions_boundary = optional(string, null)

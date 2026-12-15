@@ -186,18 +186,19 @@ variable "github" {
 }
 
 variable "lambda" {
-  description = "Common Lambda substrate. Only the shared artifact bucket crosses this boundary; the webhook provider owns its archive key, version, and local zip selection."
+  description = "Common Lambda substrate. Only the shared artifact bucket crosses this boundary; the webhook provider owns its archive key, version, and local zip selection. `environment_variables` are added to every webhook-provider Lambda; do not set variables that the module manages."
   type = object({
     artifact = object({
       s3 = object({
         bucket = optional(string, null)
       })
     })
-    runtime            = string
-    architecture       = string
-    subnet_ids         = list(string)
-    security_group_ids = list(string)
-    tags               = optional(map(string), {})
+    runtime               = string
+    architecture          = string
+    subnet_ids            = list(string)
+    security_group_ids    = list(string)
+    tags                  = optional(map(string), {})
+    environment_variables = optional(map(string), {})
     role = object({
       path                 = string
       permissions_boundary = optional(string, null)

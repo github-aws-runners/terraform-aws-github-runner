@@ -67,6 +67,7 @@ module "pool" {
     ami_id_ssm_parameter_read_policy_arn           = local.ami_id_ssm_parameter_name != null ? aws_iam_policy.ami_id_ssm_parameter_read[0].arn : null
     tags                                           = local.tags
     lambda_tags                                    = var.lambda_tags
+    lambda_environment_variables                   = var.lambda_environment_variables
     arn_ssm_parameters_path_config                 = local.arn_ssm_parameters_path_config
   }
 

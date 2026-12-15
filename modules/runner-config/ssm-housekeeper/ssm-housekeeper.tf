@@ -27,7 +27,7 @@ resource "aws_lambda_function" "ssm_housekeeper" {
   architectures     = [var.config.lambda.architecture]
 
   environment {
-    variables = {
+    variables = merge(var.config.lambda.environment_variables, {
       ENVIRONMENT                              = var.config.prefix
       LOG_LEVEL                                = upper(var.config.observability.logs.level)
       SSM_CLEANUP_CONFIG                       = jsonencode(local.cleanup_config)
@@ -35,7 +35,7 @@ resource "aws_lambda_function" "ssm_housekeeper" {
       POWERTOOLS_TRACE_ENABLED                 = var.config.observability.tracing.mode != null
       POWERTOOLS_TRACER_CAPTURE_HTTPS_REQUESTS = var.config.observability.tracing.capture_http_requests
       POWERTOOLS_TRACER_CAPTURE_ERROR          = var.config.observability.tracing.capture_error
-    }
+    })
   }
 
   dynamic "vpc_config" {

@@ -18,7 +18,7 @@ locals {
     name                  = local.name,
     handler               = "index.jobRetryCheck",
     zip                   = local.lambda_zip,
-    environment_variables = local.environment_variables
+    environment_variables = merge(var.config.environment_variables, local.environment_variables)
     metrics_namespace     = var.config.metrics.namespace
   })
 }

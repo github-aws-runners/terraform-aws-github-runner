@@ -47,8 +47,9 @@ variable "config" {
       capture_http_requests = optional(bool, false)
       capture_error         = optional(bool, false)
     }), {})
-    lambda_tags       = optional(map(string), {})
-    api_gw_source_arn = string
+    lambda_tags                  = optional(map(string), {})
+    lambda_environment_variables = optional(map(string), {})
+    api_gw_source_arn            = string
     ssm_parameter_runner_matcher_config = list(object({
       name    = string
       arn     = string

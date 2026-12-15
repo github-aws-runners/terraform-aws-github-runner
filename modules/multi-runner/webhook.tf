@@ -58,6 +58,7 @@ module "webhook" {
   lambda_timeout                                = local.effective_config.orchestration_provider.webhook.lambda.webhook.timeout
   lambda_memory_size                            = local.effective_config.orchestration_provider.webhook.lambda.webhook.memory_size
   lambda_tags                                   = local.effective_config.orchestration_provider.webhook.lambda.webhook.tags
+  lambda_environment_variables                  = local.effective_config.lambda.environment_variables
   tracing_config                                = local.effective_config.observability.tracing
   logging_retention_in_days                     = local.effective_config.observability.logs.retention_in_days
   logging_kms_key_id                            = local.effective_config.observability.logs.kms_key_id

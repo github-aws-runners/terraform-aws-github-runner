@@ -62,8 +62,12 @@ module "scale_runners" {
   }
 
   runner_provider = {
-    type       = var.runner_provider.type
-    scale_up   = var.runner_provider.scale_up
-    scale_down = var.runner_provider.scale_down
+    type = var.runner_provider.type
+    scale_up = merge(var.runner_provider.scale_up, {
+      environment_variables = merge(local.resolved_config.lambda.environment_variables, var.runner_provider.scale_up.environment_variables)
+    })
+    scale_down = merge(var.runner_provider.scale_down, {
+      environment_variables = merge(local.resolved_config.lambda.environment_variables, var.runner_provider.scale_down.environment_variables)
+    })
   }
 }

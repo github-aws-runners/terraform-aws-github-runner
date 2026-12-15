@@ -111,6 +111,7 @@ variable "lambda" {
     - `subnet_ids`: Subnets used for Lambda VPC configuration.
     - `security_group_ids`: Security groups used for Lambda VPC configuration.
     - `tags`: Shared tags applied to Lambda function resources only. These override module-level `tags`; component `tags` override this map when keys conflict.
+    - `environment_variables`: Environment variables added to every control-plane Lambda function, for example `OPENSSL_CONF`. Do not set variables that the module manages.
     - `principals`: Additional principals allowed to assume the control-plane Lambda roles.
     - `role.path`: IAM path for module-managed Lambda execution roles. Defaults to a path derived from `prefix`.
     - `role.permissions_boundary`: Permissions-boundary ARN applied to module-managed Lambda execution roles.
@@ -121,11 +122,12 @@ variable "lambda" {
         bucket = optional(string, null)
       }), {})
     }), {})
-    runtime            = optional(string, "nodejs24.x")
-    architecture       = optional(string, "arm64")
-    subnet_ids         = optional(list(string), [])
-    security_group_ids = optional(list(string), [])
-    tags               = optional(map(string), {})
+    runtime               = optional(string, "nodejs24.x")
+    architecture          = optional(string, "arm64")
+    subnet_ids            = optional(list(string), [])
+    security_group_ids    = optional(list(string), [])
+    tags                  = optional(map(string), {})
+    environment_variables = optional(map(string), {})
     principals = optional(list(object({
       type        = string
       identifiers = list(string)
