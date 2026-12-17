@@ -13,6 +13,7 @@ import {
   getStoredInstallationId,
 } from '../github/auth';
 import { controlPlaneProviderRegistry } from '../control-plane-providers';
+import { listOrgRunners } from '../github/runner-group';
 import { getGitHubEnterpriseApiUrl } from '../scale-runners/github-runner';
 import type { RunnerStatus } from './pool-provider';
 
@@ -152,10 +153,7 @@ async function getGitHubRegisteredRunnnerStatusses(
   runnerOwner: string,
   runnerNamePrefix: string,
 ): Promise<Map<string, RunnerStatus>> {
-  const runners = await ghClient.paginate(ghClient.actions.listSelfHostedRunnersForOrg, {
-    org: runnerOwner,
-    per_page: 100,
-  });
+  const runners = await listOrgRunners(ghClient, runnerOwner);
   const runnerStatus = new Map<string, RunnerStatus>();
   for (const runner of runners) {
     runner.name = runnerNamePrefix ? runner.name.replace(runnerNamePrefix, '') : runner.name;

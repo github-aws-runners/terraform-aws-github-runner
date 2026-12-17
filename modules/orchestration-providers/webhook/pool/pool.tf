@@ -18,6 +18,7 @@ locals {
     POWERTOOLS_LOGGER_LOG_EVENT              = var.config.lambda.log_level == "debug" ? "true" : "false"
     RUNNER_LABELS                            = lower(join(",", var.config.runner.labels))
     RUNNER_GROUP_NAME                        = var.config.runner.group_name
+    RUNNER_GROUP_ID                          = var.config.runner.group_id != null ? tostring(var.config.runner.group_id) : ""
     RUNNER_NAME_PREFIX                       = var.config.runner.name_prefix
     RUNNER_OWNER                             = var.config.runner.pool_owner
     RUNNER_BOOT_TIME_IN_MINUTES              = var.config.runner.boot_time_in_minutes

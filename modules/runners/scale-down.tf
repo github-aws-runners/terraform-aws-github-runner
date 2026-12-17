@@ -40,6 +40,7 @@ resource "aws_lambda_function" "scale_down" {
       POWERTOOLS_LOGGER_LOG_EVENT              = var.log_level == "debug" ? "true" : "false"
       RUNNER_BOOT_TIME_IN_MINUTES              = var.runner_boot_time_in_minutes
       RUNNER_NAME_PREFIX                       = var.runner_name_prefix
+      RUNNER_GROUP_ID                          = var.runner_group_id != null ? tostring(var.runner_group_id) : ""
       SCALE_DOWN_CONFIG                        = jsonencode(var.idle_config)
       SCALE_DOWN_IDLE_CONFIRMATION_SECONDS     = var.scale_down_idle_confirmation_seconds
       POWERTOOLS_SERVICE_NAME                  = "${var.prefix}-scale-down"

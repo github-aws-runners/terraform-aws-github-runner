@@ -81,6 +81,8 @@ locals {
             v.runner.group_name,
             local.normalized_config.runner.group_name,
           )
+          # A lane naming its own group must not inherit the id of the global group.
+          group_id    = v.runner.group_name != null || v.runner.group_id != null ? v.runner.group_id : local.normalized_config.runner.group_id
           name_prefix = v.runner.name_prefix != null ? v.runner.name_prefix : local.normalized_config.runner.name_prefix
           run_as_root = coalesce(
             v.runner.run_as_root,

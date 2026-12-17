@@ -14,6 +14,7 @@ import {
   getStoredInstallationId,
 } from '../github/auth';
 import { controlPlaneProviderRegistry } from '../control-plane-providers';
+import { createOrgRunnerPager, listOrgRunners } from '../github/runner-group';
 import { GhRunners, githubCache } from './cache';
 import { ScalingDownConfigList, getEvictionStrategy, getIdleRunnerCount } from './scale-down-config';
 import { getGitHubEnterpriseApiUrl } from './github-runner';
@@ -117,21 +118,23 @@ async function getGitHubSelfHostedRunnerState(
       // Failover may select a different App for each request. Confirm absence
       // through a complete accessible listing, rather than just proving that
       // another App can access the owner after the first App returned 404.
+      const listOrgPage = runner.type === 'Org' ? createOrgRunnerPager(client, runner.owner) : undefined;
       for (let page = 1; ; page++) {
         requireTime(remainingTime);
-        const access =
-          runner.type === 'Org'
-            ? await client.actions.listSelfHostedRunnersForOrg({ org: runner.owner, per_page: 100, page })
-            : await client.actions.listSelfHostedRunnersForRepo({
+        const runners = listOrgPage
+          ? await listOrgPage(page)
+          : (
+              await client.actions.listSelfHostedRunnersForRepo({
                 owner: runner.owner.split('/')[0],
                 repo: runner.owner.split('/')[1],
                 per_page: 100,
                 page,
-              });
+              })
+            ).data.runners;
         requireTime(remainingTime);
-        const registered = access.data.runners.find((candidate) => candidate.id === runnerId);
+        const registered = runners.find((candidate) => candidate.id === runnerId);
         if (registered) return registered;
-        if (access.data.runners.length < 100) break;
+        if (runners.length < 100) break;
       }
       logger.info(`Runner '${runner.id}' with GitHub Runner ID '${runnerId}' not found on GitHub (404)`);
       return null;
@@ -211,7 +214,7 @@ async function listGitHubRunners(
     if (cached) return cached;
     const runners =
       runner.type === 'Org'
-        ? await client.paginate(client.actions.listSelfHostedRunnersForOrg, { org: runner.owner, per_page: 100 })
+        ? await listOrgRunners(client, runner.owner)
         : await client.paginate(client.actions.listSelfHostedRunnersForRepo, {
             owner: runner.owner.split('/')[0],
             repo: runner.owner.split('/')[1],

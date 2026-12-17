@@ -52,6 +52,7 @@ module "pool" {
       labels                               = var.runner_labels
       launch_template                      = aws_launch_template.runner["default"]
       group_name                           = var.runner_group_name
+      group_id                             = var.runner_group_id
       name_prefix                          = var.runner_name_prefix
       pool_owner                           = var.pool_runner_owner
       role                                 = { arn = var.iam_overrides["override_runner_role"] ? var.iam_overrides["runner_role_arn"] : aws_iam_role.runner[0].arn }

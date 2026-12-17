@@ -30,6 +30,7 @@ variable "runner" {
     - `disable_default_labels`: Prevents GitHub's default self-hosted, operating-system, and architecture labels from being registered.
     - `labels`: Complete set of labels supplied to the control-plane functions.
     - `group_name`: GitHub runner group used during registration.
+    - `group_id`: Id of the `group_name` runner group. When set, the scale-down and pool functions list only the runners of that group instead of all the runners of the organization.
     - `name_prefix`: Prefix added to registered runner names.
     - `run_as_root`: Runs the runner service as root when supported by the compute provider.
     - `run_as`: Operating-system user used when `run_as_root` is false.
@@ -49,6 +50,7 @@ variable "runner" {
     disable_default_labels = optional(bool, false)
     labels                 = list(string)
     group_name             = optional(string, "Default")
+    group_id               = optional(number, null)
     name_prefix            = optional(string, "")
     run_as_root            = optional(bool, false)
     run_as                 = optional(string, "ec2-user")

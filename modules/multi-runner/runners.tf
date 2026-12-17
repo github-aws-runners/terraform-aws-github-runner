@@ -97,6 +97,7 @@ module "runners" {
   cloudwatch_config                                              = each.value.compute_provider.aws.ec2.cloudwatch_agent.config
   runner_log_files                                               = each.value.compute_provider.aws.ec2.log_files
   runner_group_name                                              = each.value.runner.group_name
+  runner_group_id                                                = each.value.runner.group_id
   runner_name_prefix                                             = each.value.runner.name_prefix
   parameter_store_tags                                           = each.value.storage_provider.aws.ssm.parameters.tags
   ssm_parameter_store_max_concurrent_invocations                 = each.value.storage_provider.aws.ssm.parameters.max_concurrent_invocations

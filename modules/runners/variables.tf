@@ -308,6 +308,12 @@ variable "runner_group_name" {
   default     = "Default"
 }
 
+variable "runner_group_id" {
+  description = "Id of the runner group `runner_group_name`. When set, the scale-down and pool lambdas list only the runners of that group instead of all the runners of the organization."
+  type        = number
+  default     = null
+}
+
 variable "lambda_zip" {
   description = "File location of the lambda zip file."
   type        = string

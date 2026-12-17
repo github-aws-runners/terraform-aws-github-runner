@@ -13,6 +13,7 @@ locals {
     disable_default_labels = false
     extra_labels           = []
     group_name             = "Default"
+    group_id               = null
     name_prefix            = ""
     run_as_root            = false
     run_as                 = "ec2-user"
@@ -324,6 +325,7 @@ locals {
         disable_default_labels = v.runner_config.runner_disable_default_labels
         extra_labels           = v.runner_config.runner_extra_labels
         group_name             = v.runner_config.runner_group_name
+        group_id               = v.runner_config.runner_group_id
         name_prefix            = v.runner_config.runner_name_prefix
         run_as_root            = v.runner_config.runner_as_root
         run_as                 = v.runner_config.runner_run_as
