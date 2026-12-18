@@ -8,5 +8,6 @@ declare namespace NodeJS {
     GHES_URL?: string;
     PARAMETER_GITHUB_APP_ID_NAME?: string;
     PARAMETER_GITHUB_APP_KEY_BASE64_NAME?: string;
+    RUNNER_GROUP_IDS?: string;
   }
 }

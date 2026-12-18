@@ -484,6 +484,116 @@ describe('deregisterRunner exact-name lookup (ghr:runner_name_prefix present)', 
   });
 });
 
+describe('deregisterRunner runner group scan (RUNNER_GROUP_IDS set)', () => {
+  const GROUP_ROUTE = 'GET /orgs/{org}/actions/runner-groups/{runner_group_id}/runners';
+  const match = { id: 42, name: 'runner-i-12345678901234567' };
+
+  async function* pages(...data: { id: number; name: string }[][]) {
+    for (const page of data) yield { data: page };
+  }
+
+  const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status });
+
+  async function* failingAfter(status: number, ...data: { id: number; name: string }[][]) {
+    yield* pages(...data);
+    throw httpError(status);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetAppCredentialsCache();
+    mockedCreateCommonStorage.mockReturnValue({ githubAppCredentials: credentialsStore });
+    setupAuthMocks();
+    mockApps.getOrgInstallation.mockResolvedValue({ data: { id: 999 } });
+    mockActions.deleteSelfHostedRunnerFromOrg.mockResolvedValue({});
+    process.env.RUNNER_GROUP_IDS = '[26,27]';
+  });
+
+  afterEach(() => {
+    delete process.env.RUNNER_GROUP_IDS;
+  });
+
+  it('scans only the configured groups and stops at the match', async () => {
+    mockPaginate.iterator.mockImplementation((_route: unknown, params: { runner_group_id?: number }) =>
+      params.runner_group_id === 26 ? pages([{ id: 1, name: 'runner-other' }]) : pages([match], [{ id: 3, name: 'x' }]),
+    );
+
+    await deregisterRunner(orgInstance, baseConfig);
+
+    expect(mockPaginate.iterator).toHaveBeenCalledTimes(2);
+    expect(mockPaginate.iterator).toHaveBeenCalledWith(GROUP_ROUTE, {
+      org: 'test-org',
+      runner_group_id: 26,
+      per_page: 100,
+    });
+    expect(mockPaginate.iterator).toHaveBeenCalledWith(GROUP_ROUTE, {
+      org: 'test-org',
+      runner_group_id: 27,
+      per_page: 100,
+    });
+    expect(mockActions.deleteSelfHostedRunnerFromOrg).toHaveBeenCalledWith({ org: 'test-org', runner_id: 42 });
+  });
+
+  it('does not scan the organization when the runner is in none of the groups', async () => {
+    mockPaginate.iterator.mockImplementation(() => pages([{ id: 1, name: 'runner-other' }]));
+
+    await deregisterRunner(orgInstance, baseConfig);
+
+    expect(mockPaginate.iterator).not.toHaveBeenCalledWith(mockActions.listSelfHostedRunnersForOrg, expect.anything());
+    expect(mockActions.deleteSelfHostedRunnerFromOrg).not.toHaveBeenCalled();
+  });
+
+  it.each([404, 403])('scans the organization when GitHub cannot show a group (HTTP %i)', async (status) => {
+    mockPaginate.iterator.mockImplementation((route: unknown) => {
+      return route === GROUP_ROUTE ? failingAfter(status) : pages([match]);
+    });
+
+    await deregisterRunner(orgInstance, baseConfig);
+
+    expect(mockPaginate.iterator).toHaveBeenCalledWith(mockActions.listSelfHostedRunnersForOrg, {
+      org: 'test-org',
+      per_page: 100,
+    });
+    expect(mockActions.deleteSelfHostedRunnerFromOrg).toHaveBeenCalledWith({ org: 'test-org', runner_id: 42 });
+  });
+
+  it('does not fall back to the organization when a group fails after its first page', async () => {
+    mockPaginate.iterator.mockImplementation(() => failingAfter(404, [{ id: 1, name: 'runner-other' }]));
+
+    await deregisterRunner(orgInstance, baseConfig);
+
+    expect(mockPaginate.iterator).not.toHaveBeenCalledWith(mockActions.listSelfHostedRunnersForOrg, expect.anything());
+    expect(mockActions.deleteSelfHostedRunnerFromOrg).not.toHaveBeenCalled();
+  });
+
+  it.each(['abc', '[]', '[0]', '[26,-1]', '[1.5]', '26'])(
+    'ignores an invalid RUNNER_GROUP_IDS (%s) and scans the organization',
+    async (value) => {
+      process.env.RUNNER_GROUP_IDS = value;
+      mockPaginate.iterator.mockImplementation(() => pages([match]));
+
+      await deregisterRunner(orgInstance, baseConfig);
+
+      expect(mockPaginate.iterator).toHaveBeenCalledTimes(1);
+      expect(mockPaginate.iterator).toHaveBeenCalledWith(mockActions.listSelfHostedRunnersForOrg, {
+        org: 'test-org',
+        per_page: 100,
+      });
+    },
+  );
+
+  it('keeps scanning the repository for Repo runners', async () => {
+    mockApps.getRepoInstallation.mockResolvedValue({ data: { id: 888 } });
+    mockActions.deleteSelfHostedRunnerFromRepo.mockResolvedValue({});
+    mockPaginate.iterator.mockImplementation(() => pages([{ id: 55, name: 'runner-i-repo12345678901234' }]));
+
+    await deregisterRunner(repoInstance, baseConfig);
+
+    expect(mockPaginate.iterator).toHaveBeenCalledWith(mockActions.listSelfHostedRunnersForRepo, expect.anything());
+    expect(mockPaginate.iterator).not.toHaveBeenCalledWith(GROUP_ROUTE, expect.anything());
+  });
+});
+
 describe('createThrottleOptions', () => {
   it('should return false for rate limit and log warning', () => {
     const options = createThrottleOptions();

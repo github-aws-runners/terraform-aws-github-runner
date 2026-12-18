@@ -875,3 +875,138 @@ run "global_external_runner_role_suppresses_inherited_iam_overrides" {
     error_message = "A global external runner role must suppress inherited managed policies and trust-policy additions."
   }
 }
+
+run "termination_watcher_scans_the_runner_groups_of_the_org_lanes" {
+  command = plan
+
+  variables {
+    experimental_features = ["multi-runner-v2"]
+
+    multi_runner_config = {
+      org_a = {
+        runner = {
+          os           = "linux"
+          architecture = "x64"
+          group_name   = "group-a"
+          group_id     = 26
+        }
+        orchestration_provider = {
+          webhook = {
+            github = {
+              organization_runners = true
+            }
+          }
+        }
+        compute_provider = {
+          aws = {
+            ec2 = {
+              instance_types = ["m5.large"]
+            }
+          }
+        }
+      }
+      org_b = {
+        runner = {
+          os           = "linux"
+          architecture = "x64"
+          group_name   = "group-b"
+          group_id     = 27
+        }
+        orchestration_provider = {
+          webhook = {
+            github = {
+              organization_runners = true
+            }
+          }
+        }
+        compute_provider = {
+          aws = {
+            ec2 = {
+              instance_types = ["m5.large"]
+            }
+          }
+        }
+      }
+      repo = {
+        runner = {
+          os           = "linux"
+          architecture = "x64"
+        }
+        orchestration_provider = {
+          webhook = {}
+        }
+        compute_provider = {
+          aws = {
+            ec2 = {
+              instance_types = ["m5.large"]
+            }
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = toset(local.termination_watcher_runner_group_ids) == toset([26, 27])
+    error_message = "The termination watcher must scan the runner groups of the organization lanes, repository lanes do not need one."
+  }
+}
+
+run "termination_watcher_scans_the_org_when_an_org_lane_has_no_group_id" {
+  command = plan
+
+  variables {
+    experimental_features = ["multi-runner-v2"]
+
+    multi_runner_config = {
+      with_id = {
+        runner = {
+          os           = "linux"
+          architecture = "x64"
+          group_name   = "group-a"
+          group_id     = 26
+        }
+        orchestration_provider = {
+          webhook = {
+            github = {
+              organization_runners = true
+            }
+          }
+        }
+        compute_provider = {
+          aws = {
+            ec2 = {
+              instance_types = ["m5.large"]
+            }
+          }
+        }
+      }
+      without_id = {
+        runner = {
+          os           = "linux"
+          architecture = "x64"
+          group_name   = "group-b"
+        }
+        orchestration_provider = {
+          webhook = {
+            github = {
+              organization_runners = true
+            }
+          }
+        }
+        compute_provider = {
+          aws = {
+            ec2 = {
+              instance_types = ["m5.large"]
+            }
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = length(local.termination_watcher_runner_group_ids) == 0
+    error_message = "An organization lane without a group id must keep the termination watcher scan org-wide."
+  }
+}

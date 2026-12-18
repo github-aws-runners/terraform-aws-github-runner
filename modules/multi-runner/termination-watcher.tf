@@ -1,4 +1,13 @@
 locals {
+  termination_watcher_org_runner_configs = [
+    for runner_config in values(local.effective_config.multi_runner_config) : runner_config
+    if try(runner_config.orchestration_provider.webhook.github.organization_runners, true)
+  ]
+  # A runner config without a group id can register anywhere in the organization, so the scan then stays org-wide.
+  termination_watcher_runner_group_ids = alltrue([
+    for runner_config in local.termination_watcher_org_runner_configs : runner_config.runner.group_id != null
+  ]) ? distinct([for runner_config in local.termination_watcher_org_runner_configs : runner_config.runner.group_id]) : []
+
   lambda_instance_termination_watcher = {
     prefix                    = var.prefix
     tags                      = local.tags
@@ -34,6 +43,7 @@ locals {
       enable_spot_termination_notification_watcher = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.spot_termination_notification_watcher.enabled
     }
     enable_runner_deregistration = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.runner_deregistration.enabled
+    runner_group_ids             = local.termination_watcher_runner_group_ids
     github_app_parameters = local.effective_config.compute_provider.aws.ec2.instance_termination_watcher.features.runner_deregistration.enabled ? {
       id                            = local.github_app_parameters.id
       key_base64                    = local.github_app_parameters.key_base64
