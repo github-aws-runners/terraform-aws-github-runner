@@ -26,6 +26,7 @@ variable "config" {
     - `runner.jit_config_enabled`: Enables or disables just-in-time runner configuration.
     - `runner.labels`: Labels supplied when a runner is registered.
     - `runner.group_name`: GitHub runner group used during registration.
+    - `runner.group_id`: Id of the `runner.group_name` runner group; scale-down lists only its runners when set.
     - `runner.name_prefix`: Prefix added to registered runner names.
     - `runner.boot_time_in_minutes`: Webhook-provider runner boot timeout used by scale-down.
     - `runner.maximum_count`: Webhook-provider runner capacity limit for this runner configuration.
@@ -102,6 +103,7 @@ variable "config" {
       jit_config_enabled   = optional(bool, null)
       labels               = list(string)
       group_name           = string
+      group_id             = optional(number)
       name_prefix          = string
       boot_time_in_minutes = number
       maximum_count        = number

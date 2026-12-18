@@ -39,6 +39,7 @@ module "pool" {
       enable_jit_config         = local.resolved_config.runner.jit_config_enabled
       labels                    = local.resolved_config.runner.labels
       group_name                = local.resolved_config.runner.group_name
+      group_id                  = local.resolved_config.runner.group_id
       name_prefix               = local.resolved_config.runner.name_prefix
       pool_owner                = local.resolved_config.pool.runner_owner
       boot_time_in_minutes      = local.resolved_config.runner.boot_time_in_minutes

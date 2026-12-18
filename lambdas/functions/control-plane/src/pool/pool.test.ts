@@ -243,6 +243,24 @@ describe('pool adjustment', () => {
     });
   });
 
+  describe('With a runner group id', () => {
+    it('lists only the runners of the configured runner group', async () => {
+      process.env.RUNNER_GROUP_ID = '26';
+
+      await adjust({ poolSize: 3 });
+
+      expect(githubClient.paginate).toHaveBeenCalledWith(
+        'GET /orgs/{org}/actions/runner-groups/{runner_group_id}/runners',
+        { org: ORG, runner_group_id: 26, per_page: 100 },
+      );
+      expect(githubClient.paginate).not.toHaveBeenCalledWith(
+        githubClient.actions.listSelfHostedRunnersForOrg,
+        expect.anything(),
+      );
+      expect(poolProvider.createRunners).toHaveBeenCalledWith(expect.objectContaining({ numberOfRunners: 1 }));
+    });
+  });
+
   describe('Respecting runners_maximum_count', () => {
     beforeEach(() => {
       mockedGetGitHubEnterpriseApiUrl.mockReturnValue({

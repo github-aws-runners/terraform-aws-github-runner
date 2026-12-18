@@ -34,6 +34,7 @@ variable "config" {
     - `runner.enable_jit_config`: Whether runners use just-in-time registration configuration.
     - `runner.labels`: Labels assigned to runners created by the pool Lambda.
     - `runner.group_name`: GitHub runner group assigned to runners created by the pool Lambda.
+    - `runner.group_id`: Id of the `runner.group_name` runner group; the pool Lambda lists only its runners when set.
     - `runner.name_prefix`: Prefix used for runner names.
     - `runner.pool_owner`: GitHub organization or repository that owns the runner pool.
     - `runner.boot_time_in_minutes`: Webhook-provider runner boot timeout used by pool reconciliation.
@@ -92,6 +93,7 @@ variable "config" {
       enable_jit_config         = bool
       labels                    = list(string)
       group_name                = string
+      group_id                  = optional(number)
       name_prefix               = string
       pool_owner                = string
       boot_time_in_minutes      = number

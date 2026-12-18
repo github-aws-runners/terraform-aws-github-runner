@@ -13,6 +13,8 @@ locals {
     PARAMETER_GITHUB_APPS_MANIFEST_NAME = var.config.github_app_parameters.additional_apps_manifest.name
     }, length(aws_sqs_queue.deregister_retry) > 0 ? {
     DEREGISTER_RETRY_QUEUE_URL = aws_sqs_queue.deregister_retry[0].url
+    } : {}, length(var.config.runner_group_ids) > 0 ? {
+    RUNNER_GROUP_IDS = jsonencode(var.config.runner_group_ids)
   } : {}) : {}
 
   ssm_parameter_arns = local.enable_runner_deregistration ? concat([

@@ -38,6 +38,59 @@ function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'status' in error && error.status === 404;
 }
 
+const RUNNERS_IN_GROUP_ROUTE = 'GET /orgs/{org}/actions/runner-groups/{runner_group_id}/runners';
+
+class RunnerGroupUnavailableError extends Error {}
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+function configuredRunnerGroupIds(): number[] {
+  const raw = process.env.RUNNER_GROUP_IDS;
+  if (!raw) return [];
+  const ids = parseJson(raw);
+  if (Array.isArray(ids) && ids.length > 0 && ids.every((id) => Number.isSafeInteger(id) && id > 0)) return ids;
+  logger.warn(`Ignoring RUNNER_GROUP_IDS '${raw}', it is not a list of runner group ids`);
+  return [];
+}
+
+// Throws RunnerGroupUnavailableError when GitHub cannot show a group, so the caller scans the organization instead.
+async function findRunnerInGroups(
+  octokit: Octokit,
+  org: string,
+  instanceId: string,
+  groupIds: number[],
+): Promise<{ id: number; name: string } | undefined> {
+  for (const groupId of groupIds) {
+    let pages = 0;
+    try {
+      for await (const response of octokit.paginate.iterator(RUNNERS_IN_GROUP_ROUTE, {
+        org,
+        runner_group_id: groupId,
+        per_page: 100,
+      })) {
+        pages++;
+        const runner = response.data.find((r) => r.name.endsWith(instanceId));
+        if (runner) {
+          return { id: runner.id, name: runner.name };
+        }
+      }
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      if (pages === 0 && (status === 404 || status === 403)) {
+        throw new RunnerGroupUnavailableError(`Runner group ${groupId} cannot be listed in ${org} (HTTP ${status})`);
+      }
+      throw error;
+    }
+  }
+  return undefined;
+}
+
 /** Instance-writable IDs must be checked against GitHub before use. */
 async function findRunnerById(
   octokit: Octokit,
@@ -93,7 +146,8 @@ async function findRunnerByName(
 
 /**
  * Compatibility fallback when the prefix is missing or does not match: scan every page of
- * the owner's runners for a name containing the instance id. Cost grows with the
+ * the owner's runners, or only those of the RUNNER_GROUP_IDS groups when set, for a name
+ * containing the instance id. Cost grows with the
  * number of registered runners, so prefer `findRunnerByName` whenever the prefix is known.
  */
 async function findRunnerByInstanceId(
@@ -115,6 +169,17 @@ async function findRunnerByInstanceId(
       }
     }
   } else {
+    const groupIds = configuredRunnerGroupIds();
+    if (groupIds.length > 0) {
+      try {
+        return await findRunnerInGroups(octokit, owner, instanceId, groupIds);
+      } catch (error) {
+        if (!(error instanceof RunnerGroupUnavailableError)) throw error;
+        logger.warn(
+          `${error.message}, scanning the runners of the whole organization instead. Check RUNNER_GROUP_IDS.`,
+        );
+      }
+    }
     for await (const response of octokit.paginate.iterator(octokit.actions.listSelfHostedRunnersForOrg, {
       org: owner,
       per_page: 100,

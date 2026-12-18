@@ -28,6 +28,7 @@ variable "config" {
     `tracing_config`: Configuration for lambda tracing.
     `zip`: File location of the lambda zip file.
     `enable_runner_deregistration`: Enable or disable deregistering the runner from GitHub when its EC2 instance is terminated.
+    `runner_group_ids`: Ids of the runner groups of the organization runners. When set, a runner whose recorded id and name are unknown is searched in these groups only instead of in all the runners of the organization.
     `github_app_parameters`: GitHub App SSM parameters (`id` and `key_base64`, each a map of `arn`/`name`) used to authenticate to GitHub when deregistering runners. Optional `additional_apps_manifest` (`name`/`arn`) and `additional_app_parameter_arns` enable credentials from the multi-App manifest.
     `github_app_kms_key_arn`: ARN of the KMS key encrypting the GitHub App SSM parameters. When set and runner deregistration is enabled, the Lambda roles are allowed `kms:Decrypt` on this key.
     `ghes_url`: GitHub Enterprise Server URL used to target the GHES API when deregistering runners. Leave `null` for github.com.
@@ -77,6 +78,7 @@ variable "config" {
     }), {})
     zip                          = optional(string, null)
     enable_runner_deregistration = optional(bool, false)
+    runner_group_ids             = optional(list(number), [])
     github_app_parameters = optional(object({
       id                            = map(string)
       key_base64                    = map(string)

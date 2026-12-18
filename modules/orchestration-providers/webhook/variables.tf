@@ -161,6 +161,7 @@ variable "runner" {
     auto_update_disabled = bool
     labels               = list(string)
     group_name           = string
+    group_id             = optional(number)
     name_prefix          = string
   })
 }

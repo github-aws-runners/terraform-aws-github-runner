@@ -148,6 +148,7 @@ variable "multi_runner_config" {
       runner_disable_default_labels                                  = optional(bool, false)
       runner_extra_labels                                            = optional(list(string), [])
       runner_group_name                                              = optional(string, "Default")
+      runner_group_id                                                = optional(number, null)
       runner_name_prefix                                             = optional(string, "")
       runner_run_as                                                  = optional(string, "ec2-user")
       runners_maximum_count                                          = number
@@ -305,6 +306,7 @@ variable "multi_runner_config" {
       disable_default_labels = optional(bool, null)
       extra_labels           = optional(list(string), null)
       group_name             = optional(string, null)
+      group_id               = optional(number, null)
       name_prefix            = optional(string, null)
       run_as_root            = optional(bool, null)
       run_as                 = optional(string, null)
@@ -705,6 +707,7 @@ variable "multi_runner_config" {
         runner_disable_default_labels: "Disable default labels for the runners (os, architecture and `self-hosted`). If enabled, the runner will only have the extra labels provided in `runner_extra_labels`. In case you on own start script is used, this configuration parameter needs to be parsed via SSM."
         runner_extra_labels: "Extra (custom) labels for the runners (GitHub). Separate each label by a comma. Labels checks on the webhook can be enforced by setting `multi_runner_config.matcherConfig.exactMatch`. GitHub read-only labels should not be provided."
         runner_group_name: "Name of the runner group."
+        runner_group_id: "Id of the runner group `runner_group_name`. When set, the scale-down and pool lambdas list only the runners of that group instead of all the runners of the organization, which saves GitHub API calls when runners of several groups share an organization. When every organization runner config sets it, the instance termination watcher also searches the terminating runners it cannot find by id or name in these groups only."
         runner_name_prefix: "Prefix for the GitHub runner name."
         runner_run_as: "Run the GitHub actions agent as user."
         runners_maximum_count: "The maximum number of runners that will be created. Setting the variable to `-1` disables the maximum check."

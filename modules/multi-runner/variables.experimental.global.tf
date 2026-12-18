@@ -15,6 +15,7 @@ variable "global_config" {
         disable_default_labels: "Whether to omit the default operating-system, architecture, and self-hosted labels."
         extra_labels: "Additional labels applied to all runners."
         group_name: "Default GitHub runner group."
+        group_id: "Id of the default runner group. When set, the scale-down and pool lambdas list only the runners of that group instead of all the runners of the organization. When every organization runner lane has a group id, the instance termination watcher also searches the terminating runners it cannot find by id or name in these groups only."
         name_prefix: "Prefix for runner names."
         run_as_root: "Whether the GitHub Actions runner executes as root."
         run_as: "User that runs the GitHub Actions agent when it is not running as root."
@@ -48,6 +49,7 @@ variable "global_config" {
       disable_default_labels = optional(bool, false)
       extra_labels           = optional(list(string), [])
       group_name             = optional(string, "Default")
+      group_id               = optional(number, null)
       name_prefix            = optional(string, "")
       run_as_root            = optional(bool, false)
       run_as                 = optional(string, "ec2-user")
