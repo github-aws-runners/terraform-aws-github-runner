@@ -166,6 +166,21 @@ scale_down_idle_confirmation_seconds = 300
 
 The default of `0` keeps the previous single-reading behaviour. The `multi_runner_config` equivalent is `runner_config.scale_down_idle_confirmation_seconds`.
 
+### Runners that never register or go offline
+
+Scale-down keeps an instance when it cannot prove that the instance has no GitHub registration. By default an exact runner-name miss is not enough proof, because a custom start script can register a different name. An instance that never registered therefore runs until someone terminates it. This happens, for example, when the pool lambda times out after it launches instances but before it creates their JIT configurations.
+
+Set `scale_down_trust_runner_name = true` when no start script changes the runner name. After the boot grace, scale-down checks the full runner listing for the instance id. If nothing matches, it tags the instance as an orphan. A later sweep checks GitHub again and terminates it.
+
+Scale-down also counts every registered runner against `idle_config`, including a runner that GitHub reports offline. A runner whose process died is then kept as idle capacity that can never take a job. Set `scale_down_remove_offline_runners = true` to remove a runner that is offline and not busy after the boot grace. Removal uses the normal path: a fresh busy check, de-registration, then termination.
+
+```hcl
+scale_down_trust_runner_name      = true
+scale_down_remove_offline_runners = true
+```
+
+Both default to `false`. The `multi_runner_config` equivalents are `runner_config.scale_down_trust_runner_name` and `runner_config.scale_down_remove_offline_runners`.
+
 ## Ephemeral runners
 
 You can configure runners to be ephemeral, in which case runners will be used only for one job. The feature should be used in conjunction with listening for the workflow job event. Please consider the following:

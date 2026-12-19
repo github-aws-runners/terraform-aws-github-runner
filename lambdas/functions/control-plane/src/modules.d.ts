@@ -9,6 +9,8 @@ declare namespace NodeJS {
     LOG_TYPE: 'json' | 'pretty' | 'hidden';
     MINIMUM_RUNNING_TIME_IN_MINUTES: string;
     SCALE_DOWN_IDLE_CONFIRMATION_SECONDS?: string;
+    SCALE_DOWN_TRUST_RUNNER_NAME?: string;
+    SCALE_DOWN_REMOVE_OFFLINE_RUNNERS?: string;
     RUNNER_OWNER: string;
     COMPUTE_PROVIDER_TYPE?: string;
     SCALE_DOWN_CONFIG: string;

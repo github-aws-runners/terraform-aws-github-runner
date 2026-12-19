@@ -147,6 +147,8 @@ locals {
             minimum_running_time_in_minutes = null
             idle_config                     = []
             idle_confirmation_seconds       = 0
+            trust_runner_name               = false
+            remove_offline_runners          = false
             tags                            = {}
           }
         }
@@ -401,6 +403,8 @@ locals {
                 minimum_running_time_in_minutes = v.runner_config.minimum_running_time_in_minutes
                 idle_config                     = v.runner_config.idle_config
                 idle_confirmation_seconds       = v.runner_config.scale_down_idle_confirmation_seconds
+                trust_runner_name               = v.runner_config.scale_down_trust_runner_name
+                remove_offline_runners          = v.runner_config.scale_down_remove_offline_runners
                 tags                            = {}
               }
             }

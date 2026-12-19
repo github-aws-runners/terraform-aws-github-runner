@@ -46,6 +46,8 @@ variable "config" {
     - `lambda.scale.down.schedule_expression`: EventBridge schedule expression that invokes scale-down.
     - `lambda.scale.down.minimum_running_time_in_minutes`: Optional minimum runner age before scale-down may terminate it. Null selects the operating-system default.
     - `lambda.scale.down.idle_confirmation_seconds`: Number of seconds a runner must consistently report not-busy before scale-down terminates it. A value of `0` preserves the single-reading behavior.
+    - `lambda.scale.down.trust_runner_name`: When true, scale-down treats an exact runner-name miss after the boot grace as proof that the runner never registered. It confirms the miss against the full runner listing, then tags the instance as an orphan and terminates it on a later sweep. Enable only when no custom start script changes the runner name.
+    - `lambda.scale.down.remove_offline_runners`: When true, a registered runner that GitHub reports offline and not busy after the boot grace does not count against the idle configuration. Scale-down removes it instead of keeping it idle.
     - `lambda.scale.down.idle_config`: Time-based desired idle-runner configurations.
     - `lambda.scale.down.idle_config[].cron`: Cron expression identifying when the idle configuration applies.
     - `lambda.scale.down.idle_config[].timeZone`: IANA time zone used to evaluate the cron expression.
@@ -115,6 +117,8 @@ variable "config" {
           schedule_expression             = string
           minimum_running_time_in_minutes = optional(number, null)
           idle_confirmation_seconds       = optional(number, 0)
+          trust_runner_name               = optional(bool, false)
+          remove_offline_runners          = optional(bool, false)
           idle_config = list(object({
             cron             = string
             timeZone         = string

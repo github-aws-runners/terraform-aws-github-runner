@@ -345,6 +345,8 @@ run "empty_v2_map_translates_stable_inputs" {
           job_retry = {
             enable = true
           }
+          scale_down_trust_runner_name      = true
+          scale_down_remove_offline_runners = true
           ssm_ttl_seconds = {
             tokens = 3600
           }
@@ -460,6 +462,10 @@ run "empty_v2_map_translates_stable_inputs" {
       && local.normalized_config.multi_runner_config["stable"].orchestration_provider.webhook.job_retry.lambda.reserved_concurrent_executions == null
       && jsonencode(local.normalized_config.multi_runner_config["stable"].orchestration_provider.webhook.matcherConfig.labelMatchers) == jsonencode([["self-hosted", "linux", "x64"]])
       && toset(local.normalized_config.multi_runner_config["stable"].compute_provider.aws.ec2.instance_types) == toset(["m5.large"])
+      && local.effective_config.multi_runner_config["stable"].orchestration_provider.webhook.lambda.scale.down.trust_runner_name
+      && local.effective_config.multi_runner_config["stable"].orchestration_provider.webhook.lambda.scale.down.remove_offline_runners
+      && !local.normalized_config.orchestration_provider.webhook.lambda.scale.down.trust_runner_name
+      && !local.normalized_config.orchestration_provider.webhook.lambda.scale.down.remove_offline_runners
     )
     error_message = "Stable runner entries must translate into the canonical runner, orchestration, and compute-provider blocks."
   }

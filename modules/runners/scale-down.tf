@@ -42,6 +42,8 @@ resource "aws_lambda_function" "scale_down" {
       RUNNER_NAME_PREFIX                       = var.runner_name_prefix
       SCALE_DOWN_CONFIG                        = jsonencode(var.idle_config)
       SCALE_DOWN_IDLE_CONFIRMATION_SECONDS     = var.scale_down_idle_confirmation_seconds
+      SCALE_DOWN_TRUST_RUNNER_NAME             = var.scale_down_trust_runner_name
+      SCALE_DOWN_REMOVE_OFFLINE_RUNNERS        = var.scale_down_remove_offline_runners
       POWERTOOLS_SERVICE_NAME                  = "${var.prefix}-scale-down"
       POWERTOOLS_METRICS_NAMESPACE             = var.metrics.namespace
       POWERTOOLS_TRACE_ENABLED                 = var.tracing_config.mode != null ? true : false

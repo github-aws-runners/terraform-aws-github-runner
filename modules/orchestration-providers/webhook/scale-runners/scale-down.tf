@@ -22,6 +22,8 @@ resource "aws_lambda_function" "scale_down" {
       LOG_LEVEL                                = upper(var.config.observability.logs.level)
       MINIMUM_RUNNING_TIME_IN_MINUTES          = coalesce(var.config.scale_down.minimum_running_time_in_minutes, local.min_runtime_defaults[var.config.runner.os])
       SCALE_DOWN_IDLE_CONFIRMATION_SECONDS     = var.config.scale_down.idle_confirmation_seconds
+      SCALE_DOWN_TRUST_RUNNER_NAME             = var.config.scale_down.trust_runner_name
+      SCALE_DOWN_REMOVE_OFFLINE_RUNNERS        = var.config.scale_down.remove_offline_runners
       NODE_TLS_REJECT_UNAUTHORIZED             = var.config.github.enterprise_server.url != null && !var.config.github.enterprise_server.ssl_verify ? 0 : 1
       POWERTOOLS_LOGGER_LOG_EVENT              = var.config.observability.logs.level == "debug" ? "true" : "false"
       RUNNER_NAME_PREFIX                       = var.config.runner.name_prefix

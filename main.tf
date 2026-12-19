@@ -223,6 +223,8 @@ module "runners" {
   minimum_running_time_in_minutes      = var.minimum_running_time_in_minutes
   runner_boot_time_in_minutes          = var.runner_boot_time_in_minutes
   scale_down_idle_confirmation_seconds = var.scale_down_idle_confirmation_seconds
+  scale_down_trust_runner_name         = var.scale_down_trust_runner_name
+  scale_down_remove_offline_runners    = var.scale_down_remove_offline_runners
   runner_disable_default_labels        = var.runner_disable_default_labels
   runner_labels                        = local.runner_labels
   runner_as_root                       = var.runner_as_root

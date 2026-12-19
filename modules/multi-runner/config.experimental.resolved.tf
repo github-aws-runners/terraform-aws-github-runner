@@ -234,6 +234,14 @@ locals {
                     v.orchestration_provider.webhook.lambda.scale.down.idle_confirmation_seconds,
                     local.normalized_config.orchestration_provider.webhook.lambda.scale.down.idle_confirmation_seconds,
                   )
+                  trust_runner_name = coalesce(
+                    v.orchestration_provider.webhook.lambda.scale.down.trust_runner_name,
+                    local.normalized_config.orchestration_provider.webhook.lambda.scale.down.trust_runner_name,
+                  )
+                  remove_offline_runners = coalesce(
+                    v.orchestration_provider.webhook.lambda.scale.down.remove_offline_runners,
+                    local.normalized_config.orchestration_provider.webhook.lambda.scale.down.remove_offline_runners,
+                  )
                   tags = merge(local.normalized_config.orchestration_provider.webhook.lambda.scale.down.tags, v.orchestration_provider.webhook.lambda.scale.down.tags)
                 })
               })

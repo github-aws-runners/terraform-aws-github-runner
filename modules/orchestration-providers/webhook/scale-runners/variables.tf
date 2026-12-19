@@ -59,6 +59,8 @@ variable "config" {
     - `scale_up.tags.event_source_mapping`: Tags for the build-queue event-source mapping.
     - `scale_down`: Scale-down Lambda sizing, schedule, idle configuration, minimum runtime, and resolved resource tag maps.
     - `scale_down.idle_confirmation_seconds`: Number of seconds a runner must consistently report not-busy before scale-down terminates it. GitHub's busy flag can be stale (it can read false for a runner that is actively executing a job), so a single not-busy reading is not sufficient evidence a runner is idle. Set to at least one scale-down schedule interval to require two consecutive not-busy evaluations; a busy reading resets the window. 0 keeps the previous single-reading behaviour.
+    - `scale_down.trust_runner_name`: When true, scale-down treats an exact runner-name miss after the boot grace as proof that the runner never registered. It confirms the miss against the full runner listing, then tags the instance as an orphan and terminates it on a later sweep. Enable only when no custom start script changes the runner name.
+    - `scale_down.remove_offline_runners`: When true, a registered runner that GitHub reports offline and not busy after the boot grace does not count against the idle configuration. Scale-down removes it instead of keeping it idle.
     - `scale_down.tags.resources`: Tags for the scale-down IAM role and EventBridge rule.
     - `scale_down.tags.lambda`: Tags for the scale-down Lambda function.
     - `scale_down.tags.log_group`: Tags for the scale-down log group.
@@ -173,6 +175,8 @@ variable "config" {
       schedule_expression             = string
       minimum_running_time_in_minutes = optional(number, null)
       idle_confirmation_seconds       = optional(number, 0)
+      trust_runner_name               = optional(bool, false)
+      remove_offline_runners          = optional(bool, false)
       idle_config = list(object({
         cron             = string
         timeZone         = string

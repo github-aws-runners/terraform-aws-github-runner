@@ -167,6 +167,23 @@ function matchesRunner(runner: RunnerInfo, registered: { id: number; name: strin
 
 class UnverifiableRunnerError extends Error {}
 
+function envFlag(name: 'SCALE_DOWN_TRUST_RUNNER_NAME' | 'SCALE_DOWN_REMOVE_OFFLINE_RUNNERS'): boolean {
+  return process.env[name] === 'true';
+}
+
+// The Lambdas register every runner they launch as `${RUNNER_NAME_PREFIX}${instance id}`.
+// When no start script renames runners, an exact-name miss after the boot grace means the
+// runner never registered, for example when the pool Lambda timed out before creating its
+// JIT configuration. Opt in to confirm that miss against the full runner listing and
+// orphan the instance instead of retaining it forever.
+function trustRunnerName(): boolean {
+  return envFlag('SCALE_DOWN_TRUST_RUNNER_NAME');
+}
+
+function isOfflineAndIdle(registered: { status?: string; busy?: boolean }): boolean {
+  return registered.status === 'offline' && registered.busy === false;
+}
+
 async function listGitHubRunners(
   runner: RunnerInfo,
   computeProvider: ScaleDownComputeProvider,
@@ -197,11 +214,11 @@ async function listGitHubRunners(
     if (matches.length > 0) return matches;
     // Custom start scripts may register another name. A filtered miss alone
     // cannot prove that this instance has no live (possibly busy) registration.
-    if (computeProvider.listPage) {
+    if (computeProvider.listPage && !trustRunnerName()) {
       throw new UnverifiableRunnerError(`Runner '${runner.id}' was not found by expected name; retaining instance`);
     }
   }
-  if (!computeProvider.listPage) {
+  if (!computeProvider.listPage || (trustRunnerName() && runner.githubRunnerName !== undefined)) {
     // The exact-name miss is now verified through the legacy suffix contract.
     runner.githubRunnerName = undefined;
     // Preserve the legacy provider contract. Cache only a complete successful
@@ -431,7 +448,20 @@ async function evaluateAndRemoveRunners(
         logger.debug(`Found: '${ghRunnersFiltered.length}' GitHub runners for runner: '${runner.id}'`);
         logger.debug(`GitHub runners for runner: '${runner.id}': ${JSON.stringify(ghRunnersFiltered)}`);
         if (ghRunnersFiltered.length) {
-          if (runnerMinimumTimeExceeded(runner)) {
+          const offline =
+            envFlag('SCALE_DOWN_REMOVE_OFFLINE_RUNNERS') &&
+            computeProvider.bootTimeExceeded(runner) &&
+            ghRunnersFiltered.every(isOfflineAndIdle);
+          if (offline) {
+            // An offline runner past its boot grace cannot take a job, so it must not hold an idle slot.
+            logger.info(`Runner '${runner.id}' is offline and idle after its boot grace; removing it.`);
+            await removeRunner(
+              runner,
+              ghRunnersFiltered.map((registered: { id: number }) => registered.id),
+              computeProvider,
+              remainingTime,
+            );
+          } else if (runnerMinimumTimeExceeded(runner)) {
             if (idleCounter > 0) {
               idleCounter--;
               sweep.idleRemaining = idleCounter;

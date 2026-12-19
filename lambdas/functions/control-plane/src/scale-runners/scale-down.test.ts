@@ -1,7 +1,7 @@
 import type { Octokit } from '@octokit/rest';
 import { RequestError } from '@octokit/request-error';
 import moment from 'moment';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultComputeProvider } from '@aws-github-runner/compute-providers/provider-types';
 
 import { controlPlaneProviderRegistry } from '../control-plane-providers';
@@ -596,6 +596,125 @@ describe('Scale down runners', () => {
       expect.stringContaining('not found by expected name'),
       expect.objectContaining({ code: 'UNVERIFIABLE_RUNNER', runnerId: runner.id }),
     );
+  });
+
+  describe('with SCALE_DOWN_TRUST_RUNNER_NAME', () => {
+    beforeEach(() => {
+      process.env.SCALE_DOWN_TRUST_RUNNER_NAME = 'true';
+    });
+    afterEach(() => {
+      delete process.env.SCALE_DOWN_TRUST_RUNNER_NAME;
+    });
+
+    function pagedProvider(runner: RunnerTestItem) {
+      mockedResolveCapability.mockReturnValue(() => ({
+        ...mockComputeProvider,
+        listPage: vi.fn().mockResolvedValue({ runners: [runner] }),
+      }));
+    }
+
+    it('orphans a runner that never registered after its boot grace', async () => {
+      const runner = createRunnerTestData('never-registered', 'Org', MINIMUM_BOOT_TIME + 1, false, false, false);
+      delete runner.githubRunnerId;
+      mockOctokit.paginate.mockResolvedValue([]);
+      pagedProvider(runner);
+      await scaleDown();
+      expect(mockMarkOrphan).toHaveBeenCalledWith(runner.id);
+      expect(mockTerminateRunners).not.toHaveBeenCalled();
+      expect(scaleLogs.error).not.toHaveBeenCalledWith(
+        expect.stringContaining('not found by expected name'),
+        expect.anything(),
+      );
+    });
+
+    it('terminates the orphan on the next sweep when GitHub still has no registration', async () => {
+      const runner = createRunnerTestData('never-registered', 'Org', MINIMUM_BOOT_TIME + 1, false, true, true);
+      delete runner.githubRunnerId;
+      mockOctokit.paginate.mockResolvedValue([]);
+      pagedProvider(runner);
+      await scaleDown();
+      expect(mockTerminateRunners).toHaveBeenCalledWith(runner.id);
+    });
+
+    it('does not judge a runner before its boot grace expires', async () => {
+      const runner = createRunnerTestData('still-booting', 'Org', 1, false, false, false);
+      delete runner.githubRunnerId;
+      mockOctokit.paginate.mockResolvedValue([]);
+      pagedProvider(runner);
+      await scaleDown();
+      expect(mockMarkOrphan).not.toHaveBeenCalled();
+      expect(mockTerminateRunners).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])(
+      'retains a busy registration that the full listing matches by suffix (orphan: %s)',
+      async (orphan) => {
+        const runner = createRunnerTestData('custom-start', 'Org', 60, true, orphan, false);
+        delete runner.githubRunnerId;
+        const registered = { id: 42, name: `custom-${runner.id}`, busy: true, status: 'online' };
+        mockOctokit.paginate.mockResolvedValueOnce([]).mockResolvedValue([registered]);
+        mockOctokit.actions.getSelfHostedRunnerForOrg.mockResolvedValue({ data: registered });
+        pagedProvider(runner);
+        await scaleDown();
+        expect(mockMarkOrphan).not.toHaveBeenCalled();
+        expect(mockTerminateRunners).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('offline runners', () => {
+    const KEEP_IDLE = JSON.stringify([{ idleCount: 5, cron: '* * * * * *', timeZone: 'UTC' }]);
+
+    function offlineRunner(minutesLaunchedAgo: number, busy: boolean) {
+      const runner = createRunnerTestData('offline', 'Org', minutesLaunchedAgo, true, false, false, undefined, 77);
+      mockOctokit.actions.getSelfHostedRunnerForOrg.mockResolvedValue({
+        data: { id: 77, name: runner.id, busy, status: 'offline' },
+      });
+      mockedResolveCapability.mockReturnValue(() => ({
+        ...mockComputeProvider,
+        listPage: vi.fn().mockResolvedValue({ runners: [runner] }),
+      }));
+      return runner;
+    }
+
+    beforeEach(() => {
+      process.env.SCALE_DOWN_CONFIG = KEEP_IDLE;
+    });
+    afterEach(() => {
+      delete process.env.SCALE_DOWN_REMOVE_OFFLINE_RUNNERS;
+    });
+
+    it('keeps an offline runner idle by default', async () => {
+      const runner = offlineRunner(60, false);
+      await scaleDown();
+      expect(scaleLogs.info).toHaveBeenCalledWith(`Runner '${runner.id}' will be kept idle.`);
+      expect(mockTerminateRunners).not.toHaveBeenCalled();
+    });
+
+    it('removes an offline idle runner instead of keeping it idle when enabled', async () => {
+      process.env.SCALE_DOWN_REMOVE_OFFLINE_RUNNERS = 'true';
+      const runner = offlineRunner(60, false);
+      await scaleDown();
+      expect(mockOctokit.actions.deleteSelfHostedRunnerFromOrg).toHaveBeenCalledWith(
+        expect.objectContaining({ runner_id: 77 }),
+      );
+      expect(mockTerminateRunners).toHaveBeenCalledWith(runner.id);
+    });
+
+    it('keeps an offline runner that GitHub reports busy', async () => {
+      process.env.SCALE_DOWN_REMOVE_OFFLINE_RUNNERS = 'true';
+      offlineRunner(60, true);
+      await scaleDown();
+      expect(mockTerminateRunners).not.toHaveBeenCalled();
+    });
+
+    it('keeps a JIT runner that is offline only because it is still booting', async () => {
+      process.env.SCALE_DOWN_REMOVE_OFFLINE_RUNNERS = 'true';
+      offlineRunner(1, false);
+      await scaleDown();
+      expect(mockOctokit.actions.deleteSelfHostedRunnerFromOrg).not.toHaveBeenCalled();
+      expect(mockTerminateRunners).not.toHaveBeenCalled();
+    });
   });
 
   it('rejects an unidentifiable paged runner before creating a GitHub client', async () => {

@@ -291,6 +291,18 @@ variable "scale_down_idle_confirmation_seconds" {
   }
 }
 
+variable "scale_down_trust_runner_name" {
+  description = "When true, scale-down treats an exact runner-name miss after the boot grace as proof that the runner never registered. It confirms the miss against the full runner listing, then tags the instance as an orphan and terminates it on a later sweep. Enable only when no custom start script changes the runner name."
+  type        = bool
+  default     = false
+}
+
+variable "scale_down_remove_offline_runners" {
+  description = "When true, a registered runner that GitHub reports offline and not busy after the boot grace does not count against the idle configuration. Scale-down removes it instead of keeping it idle."
+  type        = bool
+  default     = false
+}
+
 variable "runner_disable_default_labels" {
   description = "Disable default labels for the runners (os, architecture and `self-hosted`). If enabled, the runner will only have the extra labels provided in `runner_extra_labels`."
   type        = bool
