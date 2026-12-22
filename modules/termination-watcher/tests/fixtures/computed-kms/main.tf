@@ -16,6 +16,7 @@ module "subject" {
     tag_filters                  = { "ghr:environment" = "test" }
     enable_runner_deregistration = true
     github_app_kms_key_arn       = terraform_data.kms.output
+    queue_encryption             = { kms_master_key_id = terraform_data.kms.output }
     github_app_parameters = {
       id         = { name = "/app/id", arn = "arn:aws:ssm:eu-west-1:123456789012:parameter/app/id" }
       key_base64 = { name = "/app/key", arn = "arn:aws:ssm:eu-west-1:123456789012:parameter/app/key" }
