@@ -11,6 +11,10 @@ resource "aws_sqs_queue" "deregister_retry_dlq" {
   name                      = "${var.config.prefix}-deregister-retry-dlq"
   message_retention_seconds = 1209600 # 14 days
   tags                      = var.config.tags
+
+  sqs_managed_sse_enabled           = var.config.queue_encryption.sqs_managed_sse_enabled
+  kms_master_key_id                 = var.config.queue_encryption.kms_master_key_id
+  kms_data_key_reuse_period_seconds = var.config.queue_encryption.kms_data_key_reuse_period_seconds
 }
 
 # Main retry queue — 5-minute delivery delay gives EC2 time to terminate
@@ -22,6 +26,10 @@ resource "aws_sqs_queue" "deregister_retry" {
   message_retention_seconds  = 86400 # 24 hours
   visibility_timeout_seconds = 60    # Lambda timeout + buffer
   tags                       = var.config.tags
+
+  sqs_managed_sse_enabled           = var.config.queue_encryption.sqs_managed_sse_enabled
+  kms_master_key_id                 = var.config.queue_encryption.kms_master_key_id
+  kms_data_key_reuse_period_seconds = var.config.queue_encryption.kms_data_key_reuse_period_seconds
 
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.deregister_retry_dlq[0].arn
@@ -69,7 +77,7 @@ resource "aws_iam_role_policy" "deregister_retry_sqs" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect = "Allow"
         Action = [
@@ -83,7 +91,7 @@ resource "aws_iam_role_policy" "deregister_retry_sqs" {
           aws_sqs_queue.deregister_retry_dlq[0].arn
         ]
       }
-    ]
+    ], local.queue_kms_statements)
   })
 }
 
@@ -116,13 +124,13 @@ resource "aws_iam_role_policy" "notification_sqs_send" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect   = "Allow"
         Action   = ["sqs:SendMessage"]
         Resource = aws_sqs_queue.deregister_retry[0].arn
       }
-    ]
+    ], local.queue_kms_statements)
   })
 }
 
@@ -135,12 +143,12 @@ resource "aws_iam_role_policy" "termination_sqs_send" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect   = "Allow"
         Action   = ["sqs:SendMessage"]
         Resource = aws_sqs_queue.deregister_retry[0].arn
       }
-    ]
+    ], local.queue_kms_statements)
   })
 }

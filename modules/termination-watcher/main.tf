@@ -37,6 +37,18 @@ locals {
     ])
   })
 
+  # An IAM policy needs a key ARN. With a key ID or alias, use the key of the GitHub App parameters, like the build queues.
+  queue_kms_key_arn = var.config.queue_encryption.kms_master_key_id == null ? null : (
+    can(regex(":key/", var.config.queue_encryption.kms_master_key_id)) ? var.config.queue_encryption.kms_master_key_id : var.config.github_app_kms_key_arn
+  )
+  queue_kms_statements = local.queue_kms_key_arn == null ? [] : [
+    {
+      Effect   = "Allow"
+      Action   = ["kms:Decrypt", "kms:GenerateDataKey"]
+      Resource = [local.queue_kms_key_arn]
+    }
+  ]
+
   environment_variables = {
     ENABLE_METRICS_SPOT_WARNING = var.config.metrics != null ? var.config.metrics.enable && var.config.metrics.metric.enable_spot_termination_warning : false
     TAG_FILTERS                 = jsonencode(var.config.tag_filters)

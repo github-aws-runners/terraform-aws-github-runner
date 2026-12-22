@@ -14,6 +14,7 @@ variable "config" {
     `logging_retention_in_days`: Specifies the number of days you want to retain log events for the lambda log group. Possible values are: 0, 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1827, and 3653.
     `memory_size`: Memory size limit in MB of the lambda.
     `prefix`: The prefix used for naming resources.
+    `queue_encryption`: Encryption at rest of the deregister-retry queue and its dead-letter queue, same options as `aws_sqs_queue`. When `kms_master_key_id` is a key ARN, the Lambda roles that use the queue are allowed `kms:Decrypt` and `kms:GenerateDataKey` on it. With a key ID or alias, this access is given on `github_app_kms_key_arn`.
     `role_path`: The path that will be added to the role, if not set the environment name will be used.
     `role_permissions_boundary`: Permissions boundary that will be added to the created role for the lambda.
     `runtime`: AWS Lambda runtime.
@@ -59,6 +60,11 @@ variable "config" {
       type        = string
       identifiers = list(string)
     })), [])
+    queue_encryption = optional(object({
+      kms_data_key_reuse_period_seconds = optional(number, null)
+      kms_master_key_id                 = optional(string, null)
+      sqs_managed_sse_enabled           = optional(bool, null)
+    }), {})
     role_path                 = optional(string, null)
     role_permissions_boundary = optional(string, null)
     runtime                   = optional(string, null)

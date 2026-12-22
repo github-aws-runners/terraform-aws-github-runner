@@ -422,6 +422,7 @@ locals {
       key_base64 = local.github_app_parameters.key_base64
     } : null
     github_app_kms_key_arn = var.kms_key_arn
+    queue_encryption       = var.queue_encryption
     ghes_url               = var.ghes_url
   }
 }
