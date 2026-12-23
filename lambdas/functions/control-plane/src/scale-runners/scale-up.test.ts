@@ -1042,6 +1042,58 @@ describe('scaleUp with GHES', () => {
       );
     });
 
+    describe('when the first message in the batch is no longer queued', () => {
+      beforeEach(() => {
+        mockOctokit.actions.getJobForWorkflowRun.mockImplementation((params) => ({
+          data: { status: params.job_id === 1 ? 'completed' : 'queued' },
+        }));
+      });
+
+      it('Should only reject queued messages when maximum runners limit is reached', async () => {
+        process.env.RUNNERS_MAXIMUM_COUNT = '0';
+
+        const rejectedMessages = await scaleUpModule.scaleUp(createTestMessages(3));
+
+        expect(createRunner).not.toHaveBeenCalled();
+        expect(rejectedMessages).toEqual(['message-1', 'message-2']);
+        expect(mockPublishRetryMessage).not.toHaveBeenCalled();
+      });
+
+      it('Should reject a queued message when only part of the batch fits the runners limit', async () => {
+        process.env.RUNNERS_MAXIMUM_COUNT = '1';
+        mockListRunners.mockResolvedValue([]);
+        mockCreateRunner.mockResolvedValue(createRunnerResult(['i-12345']));
+
+        const rejectedMessages = await scaleUpModule.scaleUp(createTestMessages(3));
+
+        expect(createRunner).toHaveBeenCalledWith(expect.objectContaining({ numberOfRunners: 1 }));
+        expect(rejectedMessages).toEqual(['message-1']);
+        expect(mockPublishRetryMessage).toHaveBeenCalledTimes(1);
+        expect(mockPublishRetryMessage).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'message-2' }));
+      });
+
+      it('Should reject a queued message on a retryable runner creation failure', async () => {
+        mockCreateRunner.mockResolvedValue(createRunnerResult(['i-12345'], 1));
+
+        const rejectedMessages = await scaleUpModule.scaleUp(createTestMessages(3));
+
+        expect(rejectedMessages).toEqual(['message-1']);
+        expect(mockPublishRetryMessage).toHaveBeenCalledTimes(1);
+        expect(mockPublishRetryMessage).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'message-2' }));
+      });
+
+      it('Should reject distinct queued messages for the runners limit and a creation failure', async () => {
+        process.env.RUNNERS_MAXIMUM_COUNT = '1';
+        mockListRunners.mockResolvedValue([]);
+        mockCreateRunner.mockResolvedValue(createRunnerResult([], 1));
+
+        const rejectedMessages = await scaleUpModule.scaleUp(createTestMessages(3));
+
+        expect(rejectedMessages).toEqual(['message-1', 'message-2']);
+        expect(mockPublishRetryMessage).not.toHaveBeenCalled();
+      });
+    });
+
     it('Should create separate GitHub clients for different installations', async () => {
       // Override the default mock to return different installation IDs
       mockOctokit.apps.getOrgInstallation.mockReset();
