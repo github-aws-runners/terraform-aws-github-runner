@@ -338,7 +338,7 @@ export async function scaleUp(payloads: ActionRequestMessageSQS[]): Promise<stri
       if (ephemeralEnabled) {
         // This removes `skippedRunnerCount` items from the start of the array
         // so that, if we retry more messages later, we pick fresh ones.
-        const removedMessages = messages.splice(0, skippedRunnerCount);
+        const removedMessages = queuedMessages.splice(0, skippedRunnerCount);
         removedMessages.forEach(({ messageId }) => retryMessageIds.add(messageId));
       }
 
@@ -407,7 +407,7 @@ export async function scaleUp(payloads: ActionRequestMessageSQS[]): Promise<stri
     }
 
     if (createRunnersResult.retryableErrorCount > 0) {
-      const failedMessages = messages.slice(0, createRunnersResult.retryableErrorCount);
+      const failedMessages = queuedMessages.slice(0, createRunnersResult.retryableErrorCount);
       failedMessages.forEach(({ messageId }) => retryMessageIds.add(messageId));
     }
 
