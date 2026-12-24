@@ -16,6 +16,19 @@ resource "aws_security_group" "controller" {
     ipv6_cidr_blocks = sort(tolist(var.network.https_egress.ipv6_cidrs))
   }
 
+  dynamic "egress" {
+    for_each = length(var.network.dns_egress.ipv4_cidrs) + length(var.network.dns_egress.ipv6_cidrs) > 0 ? toset(["udp", "tcp"]) : toset([])
+
+    content {
+      description      = "DNS to custom resolvers"
+      from_port        = 53
+      to_port          = 53
+      protocol         = egress.value
+      cidr_blocks      = sort(tolist(var.network.dns_egress.ipv4_cidrs))
+      ipv6_cidr_blocks = sort(tolist(var.network.dns_egress.ipv6_cidrs))
+    }
+  }
+
   revoke_rules_on_delete = true
   tags                   = local.group_tags[each.key]
 
