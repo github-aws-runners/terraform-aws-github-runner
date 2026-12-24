@@ -1,7 +1,23 @@
 output "runner" {
   description = "Common runner resources. The role is null when an external runner role is used."
   value = {
-    role = one(aws_iam_role.runner[*])
+    # Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
+    role = one([for role in aws_iam_role.runner : {
+      arn                   = role.arn
+      assume_role_policy    = role.assume_role_policy
+      create_date           = role.create_date
+      description           = role.description
+      force_detach_policies = role.force_detach_policies
+      id                    = role.id
+      max_session_duration  = role.max_session_duration
+      name                  = role.name
+      name_prefix           = role.name_prefix
+      path                  = role.path
+      permissions_boundary  = role.permissions_boundary
+      tags                  = role.tags
+      tags_all              = role.tags_all
+      unique_id             = role.unique_id
+    }])
   }
 }
 
