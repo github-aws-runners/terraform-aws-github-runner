@@ -355,9 +355,11 @@ resource "terraform_data" "validate_runtime" {
         length(var.network.subnet_ids) > 0 &&
         length(var.network.https_egress.ipv4_cidrs) + length(var.network.https_egress.ipv6_cidrs) > 0 &&
         alltrue([for cidr in var.network.https_egress.ipv4_cidrs : can(cidrnetmask(cidr))]) &&
-        alltrue([for cidr in var.network.https_egress.ipv6_cidrs : can(cidrhost(cidr, 0)) && strcontains(cidr, ":")])
+        alltrue([for cidr in var.network.https_egress.ipv6_cidrs : can(cidrhost(cidr, 0)) && strcontains(cidr, ":")]) &&
+        alltrue([for cidr in var.network.dns_egress.ipv4_cidrs : can(cidrnetmask(cidr))]) &&
+        alltrue([for cidr in var.network.dns_egress.ipv6_cidrs : can(cidrhost(cidr, 0)) && strcontains(cidr, ":")])
       )
-      error_message = "network must select a VPC and at least one subnet, and HTTPS egress must contain valid IPv4 or IPv6 CIDRs."
+      error_message = "network must select a VPC and at least one subnet, and HTTPS and DNS egress must contain valid IPv4 or IPv6 CIDRs."
     }
 
     precondition {

@@ -167,13 +167,17 @@ variable "ecs" {
 
 variable "network" {
   description = <<-EOT
-    Private Fargate networking. Tasks never receive public IP addresses and the managed security groups have no ingress. HTTPS egress defaults to full IPv4 Internet access for reachability. GitHub publishes outbound ranges at `https://api.github.com/meta`; restrict egress to those ranges, a NAT gateway, firewall, or proxy when your security posture requires it.
+    Private Fargate networking. Tasks never receive public IP addresses and the managed security groups have no ingress. HTTPS egress defaults to full IPv4 Internet access for reachability. GitHub publishes outbound ranges at `https://api.github.com/meta`; restrict egress to those ranges, a NAT gateway, firewall, or proxy when your security posture requires it. Set `dns_egress` to allow DNS (UDP and TCP 53) to custom resolvers when the VPC does not use the Amazon-provided DNS; it is empty by default.
   EOT
   type = object({
     vpc_id     = string
     subnet_ids = set(string)
     https_egress = optional(object({
       ipv4_cidrs = optional(set(string), ["0.0.0.0/0"])
+      ipv6_cidrs = optional(set(string), [])
+    }), {})
+    dns_egress = optional(object({
+      ipv4_cidrs = optional(set(string), [])
       ipv6_cidrs = optional(set(string), [])
     }), {})
   })
