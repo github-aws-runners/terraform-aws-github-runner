@@ -1,6 +1,6 @@
-# Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
 output "bucket" {
   value = {
+    # Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
     arn                         = aws_s3_bucket.action_dist.arn
     bucket                      = aws_s3_bucket.action_dist.bucket
     bucket_domain_name          = aws_s3_bucket.action_dist.bucket_domain_name
@@ -29,9 +29,9 @@ output "lambda_log_group" {
   value = aws_cloudwatch_log_group.syncer
 }
 
-# Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
 output "lambda_role" {
   value = {
+    # Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
     arn                   = aws_iam_role.syncer_lambda.arn
     assume_role_policy    = aws_iam_role.syncer_lambda.assume_role_policy
     create_date           = aws_iam_role.syncer_lambda.create_date

@@ -6,9 +6,9 @@ output "lambda_log_group" {
   value = aws_cloudwatch_log_group.ami_housekeeper
 }
 
-# Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
 output "lambda_role" {
   value = {
+    # Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
     arn                   = aws_iam_role.ami_housekeeper.arn
     assume_role_policy    = aws_iam_role.ami_housekeeper.assume_role_policy
     create_date           = aws_iam_role.ami_housekeeper.create_date

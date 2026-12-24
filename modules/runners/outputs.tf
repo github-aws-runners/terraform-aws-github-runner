@@ -6,9 +6,9 @@ output "launch_template_name_on_demand_override" {
   value = local.on_demand_override_launch_template_created ? aws_launch_template.runner["on_demand_override"].name : null
 }
 
-# Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
 output "role_runner" {
   value = [for role in aws_iam_role.runner : {
+    # Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
     arn                   = role.arn
     assume_role_policy    = role.assume_role_policy
     create_date           = role.create_date

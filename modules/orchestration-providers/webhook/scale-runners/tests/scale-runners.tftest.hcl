@@ -252,6 +252,18 @@ run "assembles_provider_neutral_scaling_control_plane" {
 
   assert {
     condition = (
+      output.scale_up.role.name == aws_iam_role.scale_up.name
+      && output.scale_up.role.assume_role_policy == aws_iam_role.scale_up.assume_role_policy
+      && output.scale_up.role.path == aws_iam_role.scale_up.path
+      && output.scale_down.role.name == aws_iam_role.scale_down.name
+      && output.scale_down.role.assume_role_policy == aws_iam_role.scale_down.assume_role_policy
+      && output.scale_down.role.path == aws_iam_role.scale_down.path
+    )
+    error_message = "Scaling role outputs must project the IAM role attributes."
+  }
+
+  assert {
+    condition = (
       aws_lambda_function.scale_up.environment[0].variables["COMPUTE_PROVIDER_TYPE"] == "microvm"
       && aws_lambda_function.scale_down.environment[0].variables["COMPUTE_PROVIDER_TYPE"] == "microvm"
       && aws_lambda_function.scale_up.environment[0].variables["RUNNERS_MAXIMUM_COUNT"] == "7"

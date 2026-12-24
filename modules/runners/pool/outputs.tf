@@ -1,6 +1,6 @@
-# Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
 output "role_pool" {
   value = {
+    # Export explicit attributes, not the whole resource, to avoid deprecated-source warnings (#5159).
     arn                   = aws_iam_role.pool.arn
     assume_role_policy    = aws_iam_role.pool.assume_role_policy
     create_date           = aws_iam_role.pool.create_date

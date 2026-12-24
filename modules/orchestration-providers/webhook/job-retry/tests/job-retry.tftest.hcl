@@ -196,6 +196,15 @@ run "preserves_nested_job_retry_configuration" {
 
   assert {
     condition = (
+      output.lambda.role.name == aws_iam_role.job_retry.name
+      && output.lambda.role.assume_role_policy == aws_iam_role.job_retry.assume_role_policy
+      && output.lambda.role.path == aws_iam_role.job_retry.path
+    )
+    error_message = "The job-retry role output must project the IAM role attributes."
+  }
+
+  assert {
+    condition = (
       output.lambda.log_group.log_group_class == "INFREQUENT_ACCESS"
       && length(data.aws_iam_policy_document.job_retry.statement) == 5
       && one([

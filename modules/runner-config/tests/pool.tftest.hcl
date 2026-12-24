@@ -216,8 +216,14 @@ run "plan_with_pool_enabled" {
   }
 
   assert {
-    condition     = length(aws_iam_role.runner) == 1 && output.runner.role != null
-    error_message = "The common runner configuration must create and expose the runner role."
+    condition = (
+      length(aws_iam_role.runner) == 1
+      && output.runner.role != null
+      && output.runner.role.name == aws_iam_role.runner[0].name
+      && output.runner.role.path == aws_iam_role.runner[0].path
+      && output.runner.role.tags == aws_iam_role.runner[0].tags
+    )
+    error_message = "The common runner configuration must create and project the runner role attributes."
   }
 
   assert {

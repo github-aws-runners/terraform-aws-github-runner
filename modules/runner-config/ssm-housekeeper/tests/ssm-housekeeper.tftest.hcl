@@ -159,6 +159,15 @@ run "configures_schedule_cleanup_and_outputs" {
 
   assert {
     condition = (
+      output.housekeeper.role.name == aws_iam_role.ssm_housekeeper.name &&
+      output.housekeeper.role.assume_role_policy == aws_iam_role.ssm_housekeeper.assume_role_policy &&
+      output.housekeeper.role.path == aws_iam_role.ssm_housekeeper.path
+    )
+    error_message = "The housekeeper role output must project the IAM role attributes."
+  }
+
+  assert {
+    condition = (
       length(aws_lambda_function.ssm_housekeeper.vpc_config) == 0 &&
       length(aws_iam_role_policy_attachment.ssm_housekeeper_vpc_execution_role) == 0 &&
       length(aws_lambda_function.ssm_housekeeper.tracing_config) == 0 &&
