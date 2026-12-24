@@ -80,6 +80,16 @@ run "plan_with_pool_enabled" {
     condition     = length(module.pool) == 1
     error_message = "Pool module should be enabled when pool_config is non-empty"
   }
+
+  assert {
+    condition = (
+      output.role_runner[0].name == aws_iam_role.runner[0].name
+      && output.role_runner[0].assume_role_policy == aws_iam_role.runner[0].assume_role_policy
+      && output.role_scale_up.name == aws_iam_role.scale_up.name
+      && output.role_scale_down.name == aws_iam_role.scale_down.name
+    )
+    error_message = "Runner and control-plane role outputs must project the IAM role attributes."
+  }
 }
 
 run "token_ttl_defaults_to_disabled" {

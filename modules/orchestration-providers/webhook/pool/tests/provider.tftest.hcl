@@ -150,6 +150,15 @@ run "provider_supplies_only_compute_specific_pool_configuration" {
 
   assert {
     condition = (
+      output.pool.role.name == aws_iam_role.pool.name
+      && output.pool.role.assume_role_policy == aws_iam_role.pool.assume_role_policy
+      && output.pool.role.path == aws_iam_role.pool.path
+    )
+    error_message = "The pool role output must project the IAM role attributes."
+  }
+
+  assert {
+    condition = (
       aws_lambda_function.pool.environment[0].variables["RUNNER_OWNER"] == "example"
       && aws_lambda_function.pool.environment[0].variables["RUNNERS_MAXIMUM_COUNT"] == "10"
       && aws_lambda_function.pool.environment[0].variables["RUNNER_BOOT_TIME_IN_MINUTES"] == "13"
