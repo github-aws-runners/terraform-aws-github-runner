@@ -599,6 +599,40 @@ run "network_interfaces_accepts_explicit_configuration" {
   }
 }
 
+run "omits_instance_type_without_credit_specification" {
+  command = plan
+
+  assert {
+    condition     = aws_launch_template.runner["default"].instance_type == null
+    error_message = "The launch template must not set an instance type when credit_specification is unset."
+  }
+}
+
+run "sets_instance_type_with_credit_specification" {
+  command = plan
+
+  variables {
+    config = {
+      vpc_id                                  = "vpc-12345678"
+      subnet_ids                              = ["subnet-12345678"]
+      instance_types                          = ["t3.large", "t3a.large"]
+      credit_specification                    = "standard"
+      instance_capacity_type_override_enabled = true
+      binaries_syncer = {
+        enabled = false
+      }
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for template in values(aws_launch_template.runner) :
+      template.instance_type == "t3.large" && one(template.credit_specification).cpu_credits == "standard"
+    ])
+    error_message = "Every launch template variant must set the first instance type, otherwise the AWS provider drops credit_specification."
+  }
+}
+
 run "network_interfaces_move_security_groups_to_the_interfaces" {
   command = plan
 

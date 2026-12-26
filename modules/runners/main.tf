@@ -268,6 +268,9 @@ resource "aws_launch_template" "runner" {
     name = var.iam_overrides["override_instance_profile"] ? var.iam_overrides["instance_profile_name"] : aws_iam_instance_profile.runner[0].name
   }
 
+  # The AWS provider drops credit_specification unless the template has a burstable instance type.
+  instance_type = var.credit_specification != null ? try(var.instance_types[0], null) : null
+
   instance_initiated_shutdown_behavior = "terminate"
   image_id                             = "resolve:ssm:${local.ami_id_ssm_module_managed ? aws_ssm_parameter.runner_ami_id[0].arn : var.ami.id_ssm_parameter_arn}"
   key_name                             = var.key_name
