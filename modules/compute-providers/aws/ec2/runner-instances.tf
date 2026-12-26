@@ -291,6 +291,9 @@ resource "aws_launch_template" "runner" {
     name = var.config.instance_profile != null ? var.config.instance_profile.name : aws_iam_instance_profile.runner[0].name
   }
 
+  # The AWS provider drops credit_specification unless the template has a burstable instance type.
+  instance_type = var.config.credit_specification != null ? try(var.config.instance_types[0], null) : null
+
   instance_initiated_shutdown_behavior = "terminate"
   image_id                             = "resolve:ssm:${local.ami_id_ssm_module_managed ? aws_ssm_parameter.runner_ami_id[0].arn : local.ami_id_ssm_parameter_arn}"
   key_name                             = var.config.key_name
