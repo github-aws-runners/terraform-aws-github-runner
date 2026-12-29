@@ -4,6 +4,7 @@ This document describes the governance model for the **terraform-aws-github-runn
 
 ## Communication
 
+
 ### Public Discussion
 
 The primary place for community discussion is **GitHub** — issues and pull requests are the preferred venue for bug reports, feature proposals, and design conversations. This keeps decisions transparent and discoverable.
