@@ -292,6 +292,7 @@ run "groups_by_compute_provider_and_hardens_each_task" {
         jsondecode(task.container_definitions)[0].readonlyRootFilesystem &&
         !jsondecode(task.container_definitions)[0].privileged &&
         jsondecode(task.container_definitions)[0].user == "10001:10001" &&
+        jsondecode(task.container_definitions)[0].linuxParameters.capabilities.add == [] &&
         jsondecode(task.container_definitions)[0].linuxParameters.capabilities.drop == ["ALL"] &&
         jsondecode(task.container_definitions)[0].healthCheck.command[3] == "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" &&
         one([for entry in jsondecode(task.container_definitions)[0].environment : entry.value if entry.name == "LOG_LEVEL"]) == "info" &&
