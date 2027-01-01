@@ -35,6 +35,7 @@ resource "aws_ecs_task_definition" "controller" {
       linuxParameters = {
         initProcessEnabled = true
         capabilities = {
+          add  = []
           drop = ["ALL"]
         }
       }
