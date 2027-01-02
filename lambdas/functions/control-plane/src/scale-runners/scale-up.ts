@@ -275,6 +275,12 @@ export async function scaleUp(payloads: ActionRequestMessageSQS[]): Promise<stri
         },
       });
 
+      // GitHub can report one job as queued more than once (a job with an environment, for example).
+      if (queuedMessages.some(({ id }) => id === message.id)) {
+        messageLogger.info('No extra runner will be created, the job is already in this batch.');
+        continue;
+      }
+
       if (enableJobQueuedCheck) {
         let jobQueued = true;
         try {

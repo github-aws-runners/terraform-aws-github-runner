@@ -1042,6 +1042,15 @@ describe('scaleUp with GHES', () => {
       );
     });
 
+    it('Should create one runner for a job that is reported twice in a batch', async () => {
+      const [first, second] = createTestMessages(2);
+
+      const rejectedMessages = await scaleUpModule.scaleUp([first, { ...first, messageId: 'reported-again' }, second]);
+
+      expect(createRunner).toHaveBeenCalledWith(expect.objectContaining({ numberOfRunners: 2 }));
+      expect(rejectedMessages).toEqual([]);
+    });
+
     it('Should create separate GitHub clients for different installations', async () => {
       // Override the default mock to return different installation IDs
       mockOctokit.apps.getOrgInstallation.mockReset();
